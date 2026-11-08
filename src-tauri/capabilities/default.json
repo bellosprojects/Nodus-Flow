@@ -23,6 +23,16 @@
         }
       ],
       "deny": []
+    },
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "bin/plugin-runner",
+          "sidecar": true,
+          "args": true
+        }
+      ]
     }
   ]
 }

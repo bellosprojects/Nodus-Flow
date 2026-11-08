@@ -3,19 +3,16 @@
     top: 50%;
     left: 20px;
     transform: translateY(-50%);
-
     pointer-events: auto;
-    
+
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    
+
     width: 340px;
     height: calc(100% - 150px);
 
     border-radius: 12px;
     color: white;
-
     border: 1px solid rgba(255, 255, 255, 0.06);
     backdrop-filter: blur(45px);
     background-color: rgba(255, 255, 255, 0.05);
@@ -23,140 +20,187 @@
     z-index: 20;
 }
 
+/* ---------- Header (mitad superior) ---------- */
 .pluginHeader {
     display: flex;
     flex-direction: column;
-    flex-grow: 1;
-    height: 100%;
+    flex: 1 1 50%;
+    min-height: 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    padding: 5px 10px;
+    padding: 12px 12px 8px;
+    gap: 8px;
 }
 
+.pluginHeader h3 {
+    margin: 0;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.manifestLists {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin: 0 -4px;
+    padding: 0 4px;
+}
+
+.manifestLists::-webkit-scrollbar,
+.pluginCard::-webkit-scrollbar {
+    width: 6px;
+}
+.manifestLists::-webkit-scrollbar-thumb,
+.pluginCard::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+}
+.manifestLists::-webkit-scrollbar-track,
+.pluginCard::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* ---------- Lista: plugin card ---------- */
 .manifest {
     display: flex;
-    gap: 8px;
+    gap: 10px;
+    align-items: center;
     cursor: pointer;
-    margin-bottom: 15px;
-    border-radius: 4px;
-    transition: all ease .3s;
-    padding: 3px 8px;
+    margin-bottom: 6px;
+    border-radius: 8px;
+    transition: all ease 0.2s;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    background-color: rgba(255, 255, 255, 0.02);
 }
 
 .manifest:hover {
-    background-color: rgba(154, 196, 209, 0.281);
+    background-color: rgba(154, 196, 209, 0.15);
+    border-color: rgba(255, 255, 255, 0.06);
+    transform: translateX(2px);
 }
 
-.applyPluginBtn {
-    cursor: pointer;
-    border: none;
-    border: 1px solid rgba(0, 0, 0, 0.1);
-    padding: 2px 20px;
-    border-radius: 4px;
-    background-color: rgba(255, 255, 255, 0.05);
-    color: white;
+.manifest.selected,
+.instace.selected {
+    background-color: rgba(154, 196, 209, 0.22);
+    border-color: rgba(154, 196, 209, 0.35);
+}
+
+.manifestIcon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 14px;
+    background: linear-gradient(135deg, rgba(154, 196, 209, 0.3), rgba(154, 196, 209, 0.08));
+    border: 1px solid rgba(154, 196, 209, 0.2);
+    color: rgba(255, 255, 255, 0.9);
+    flex-shrink: 0;
 }
 
 .manifestDetailts {
     display: flex;
     flex-direction: column;
     flex-grow: 1;
+    min-width: 0;
+    gap: 2px;
+}
+
+.manifestDetailts strong {
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .manifestDetailts span {
-    color: #ccc;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.manifestLists {
-    flex-grow: 1;
+.applyPluginBtn {
+    cursor: pointer;
+    border: 1px solid rgba(154, 196, 209, 0.3);
+    padding: 5px 12px;
+    border-radius: 6px;
+    background-color: rgba(154, 196, 209, 0.1);
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 11px;
+    font-weight: 500;
+    transition: all ease 0.2s;
+    flex-shrink: 0;
+}
+
+.applyPluginBtn:hover {
+    background-color: rgba(154, 196, 209, 0.3);
+    border-color: rgba(154, 196, 209, 0.6);
+    color: white;
 }
 
 .goToInstancesBtn {
     cursor: pointer;
-    border: none;
-    border: 1px solid rgba(0, 0, 0, 0.1);
-    padding: 6px 10px;
-    border-radius: 4px;
-    background-color: rgba(255, 255, 255, 0.05);
-    color: white;
-    margin-bottom: 10px;
-    font-size: small;
-    transition: all ease 0.3s;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 7px 10px;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.03);
+    color: rgba(255, 255, 255, 0.6);
+    margin: 0;
+    font-size: 11px;
+    font-weight: 500;
+    transition: all ease 0.2s;
+    flex-shrink: 0;
 }
 
 .goToInstancesBtn:hover {
-    transform: scale(1.01);
-    background-color: rgba(154, 196, 209, 0.281);
+    background-color: rgba(154, 196, 209, 0.2);
+    color: white;
+    border-color: rgba(154, 196, 209, 0.3);
 }
 
-.pluginView {
-    flex-grow: 1;
-    padding-bottom: 15px;
-    overflow: hidden;
-    height: 100%;
-}
-
-.pluginCard {
-    height: 100%;
-    flex-grow: 1;
-    display: flex;
-    flex-direction: column;
-    padding: 5px 16px;
-    overflow-y: auto;
-    padding-bottom: 15px;
-}
-
-.publisher {
-    color: #ccc;
-}
-
-.tags {
-    display: flex;
-}
-
-.tags span {
-    margin: 4px;
-    padding: 4px;
-    border-radius: 4px;
-    background-color: #132d3138;
-    border: 1px solid #132d3138;
-}
-
-.permissions {
-    display: flex;
-}
-
-.permissions span {
-    margin: 4px;
-    padding: 4px;
-    border-radius: 4px;
-    background-color: #31131338;
-    border: 1px solid #132d3138;
-}
-
+/* ---------- Lista: instancia activa ---------- */
 .instace {
-    margin-bottom: 15px;
+    margin-bottom: 6px;
     cursor: pointer;
-    padding: 3px 8px;
-    transition: all ease .3s;
-    border-radius: 4px;
+    padding: 8px 10px;
+    transition: all ease 0.2s;
+    border-radius: 8px;
     display: flex;
     align-items: center;
+    gap: 10px;
+    border: 1px solid transparent;
+    background-color: rgba(255, 255, 255, 0.02);
 }
 
 .instace:hover {
-    background-color: rgba(154, 196, 209, 0.281);
+    background-color: rgba(154, 196, 209, 0.15);
+    border-color: rgba(255, 255, 255, 0.06);
+    transform: translateX(2px);
 }
 
 .instace img {
-    width: 24px;
+    width: 16px;
     filter: invert(80%);
     cursor: pointer;
-    transition: all ease .3s;
+    transition: all ease 0.2s;
+    opacity: 0.4;
+    flex-shrink: 0;
 }
 
+.instace:hover img { opacity: 1; }
+
 .instace img:hover {
-    transform: scale(1.05);
-    filter: invert(100%);
+    filter: invert(50%) sepia(100%) saturate(1000%) hue-rotate(330deg) brightness(110%);
+    transform: scale(1.15);
 }
 
 .instaceDetails {
@@ -164,8 +208,174 @@
     flex-direction: column;
     gap: 2px;
     flex-grow: 1;
+    min-width: 0;
+}
+
+.instaceDetails strong {
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .instaceDetails span {
-    color: #ccc;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---------- Mitad inferior (vista del plugin o manifest detalle) ---------- */
+.pluginViewSection {
+    flex: 1 1 50%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* ---------- Manifest detalle ---------- */
+.pluginCard {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    overflow-y: auto;
+    gap: 6px;
+}
+
+.pluginCardHeader {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.pluginCardTitle {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+}
+
+.pluginCard h4 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.publisher {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 11px;
+}
+
+.pluginIdentifier {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 10px;
+    padding: 3px 8px;
+    background-color: rgba(0, 0, 0, 0.2);
+    border-radius: 4px;
+    color: rgba(154, 196, 209, 0.85);
+    align-self: flex-start;
+    border: 1px solid rgba(154, 196, 209, 0.1);
+    margin: 4px 0;
+}
+
+.pluginMeta {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 3px 12px;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.7);
+    padding: 6px 10px;
+    background-color: rgba(255, 255, 255, 0.02);
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.pluginMeta span:nth-child(odd) {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.pluginCard p {
+    margin: 2px 0;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.pluginCard strong {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: rgba(255, 255, 255, 0.4);
+    margin-top: 6px;
+    font-weight: 600;
+}
+
+/* ---------- Tags / Permissions / Properties ---------- */
+.tags,
+.permissions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.tags span {
+    padding: 3px 9px;
+    border-radius: 10px;
+    background-color: rgba(154, 196, 209, 0.15);
+    border: 1px solid rgba(154, 196, 209, 0.2);
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 10px;
+}
+
+.permissions span {
+    padding: 3px 9px;
+    border-radius: 10px;
+    background-color: rgba(255, 180, 100, 0.1);
+    border: 1px solid rgba(255, 180, 100, 0.25);
+    color: rgba(255, 210, 150, 0.9);
+    font-size: 10px;
+}
+
+.properties {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.properties span {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.65);
+    padding: 5px 10px;
+    background-color: rgba(0, 0, 0, 0.15);
+    border-radius: 4px;
+    border-left: 2px solid rgba(154, 196, 209, 0.4);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.properties span strong {
+    color: rgba(154, 196, 209, 0.9);
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: 0;
+    margin: 0;
+    font-weight: 500;
+}
+
+/* ---------- Contenedor de la vista del plugin ---------- */
+.pluginView {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    height: 100%;
+    padding: 8px 12px;
 }

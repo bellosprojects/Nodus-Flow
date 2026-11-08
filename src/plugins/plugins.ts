@@ -1,298 +1,464 @@
-import type { CanvasKit, Image as CanvasKitImage } from "canvaskit-wasm";
-import { ImagePlugin } from "./ImagePlugin";
-import { CounterWidgetPlugin } from "./ConuterWidget";
+import { listen } from "@tauri-apps/api/event";
+import { CanvasKit, type Image as CanvasKitImage } from "canvaskit-wasm";
+import { createSignal } from "solid-js";
 import { addNodeProperty, finalizeNodeSize, getNode, Node, updateNodeSize } from "../models/nodes";
 import { actionUpdateNodeTitle } from "../core/actions";
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-import { createSignal } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
 
-const ALLOWEB_NETWORK_PROTOCOLS = /^https?:\/\//i;
+export type Permission = "node" | "network" | "assets" | "channels";
 
-export interface PluginContext {
-    ck?: CanvasKit; // Ck para dibujado (si aplica)
+export type ViewFieldType = 'text' | 'textarea' | 'number' | 'boolean' | 'select';
+export type ViewPreviewKind = 'image' | 'url' | 'none';
 
-    // API segura para modificar el nodo actual (debe tener el permiso "node")
-    nodeApi?: {
-        updateNodeTitle(newTitle: string): void;
-        updateProperty(key: string, value: any): void;
-        resize(width: number, height: number): void;
-    };
-
-    // API segura para web (debe incluir el permiso network)
-    network?: {
-        fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-    };
-
+export interface ViewField {
+    key: string;
+    label: string;
+    type: ViewFieldType;
+    placeholder?: string;
+    preview?: ViewPreviewKind;
+    options?: Array<{value: string; label: string}>;
+    min?: number;
+    max?: number;
 }
 
-export type Permission = "node" | "network";
+export interface PluginsViewSpec {
+    type: 'form';
+    fields: ViewField[];
+}
 
 export interface PluginManifest {
-    id: string; // Identificador unico del plugin
-    name: string; // Nombre visible del plugin
-    version: string; // Version del plugin vX.Y.Z
-    nodusVersion: string; // Version minima de Nodus vX.Y.Z
-    publisher: string; // Nick del usuario creador
-    description: string; // Descripcion del plugin
-    usageProperties: Record<string, string>; // Listas de propiedades que usa {propiedad: descripcion}. Si no se declaran aqui la app no le dara permiso de lectura de esa propiedad
-    tags: string[]; // Etiquetas del plugin (para busqueda)
-    permissions: Permission[]; // Permisos del plugin
+    id: string;
+    name: string;
+    version: string;
+    apiVersion: string;
+    entryPoint: string;
+    nodusVersion: string;
+    publisher: string;
+    description: string;
+    usageProperties: Record<string, string>;
+    tags: string[];
+    permissions: Permission[];
+    view?: PluginsViewSpec;
 }
 
 export interface PluginView {
-    renderView(container: HTMLElement): void; // Renderiza la View del Plugin (configuracion, graficos, etc...) en el planel de extensiones
-    onViewClose?(): void; // Limpiar memoria al cerrar la vista
-    getState?(): Record<string, any>; // Estado para serializacion (no implementado)
+    renderView(container: HTMLElement): void;
+    onViewClose?(): void;
+    getState?(): Record<string, any>;
 }
 
-export interface PluginRender {
-    renderType: "Skia" | "HTML";    // Tipo de renderizador (la app no le pasa un ck si no lo usa)
-
-    renderCanvas(witdh: number, height: number): CanvasKitImage | null;   // Renderizador Canvas de alto rendimiento
-    renderHTML(container: HTMLElement): void;      // Renderizador HTML avanzado
-}
-
-export interface PluginListeners {
-    onPropertyChanges?(propertyName: string, propertyValue: any): void;     // Una propiedad cambio (debe declararse en manifest.usageProperties)
-
-    // Listeners del mouuse
-    // Todas las cordenadas son relativas al tamaño (0,0 para arriba/izquierda y 100,100 para abajo/derecha)
-    // El zoom y offset los procesa el objeto de Camera
-    onClick?(localX: number, localY: number): void;
-    onMouseMove?(localX: number, localY: number): void;
-    onDoubleClick?(localX: number, localY: number): void;
-    onRightClick?(localX: number, localY: number): void;
-    onMouseUp?(localX: number, localY: number): void;
-}
-
-export interface PluginInstance {
+interface RegisteredPlugin {
     manifest: PluginManifest;
-    view: PluginView;
-    render: PluginRender;
-    listeners: PluginListeners;
-
-    // Carga inicial
-    onLoad(data: Record<string, any>, context: PluginContext): void;
-
-    // Liberacion de memoria si hace falta
-    onDestroy(): void;
+    dir: string;
 }
+
+interface ActiveHandle {
+    nodeId: string;
+    pluginId: string;
+    manifest: PluginManifest;
+}
+
+interface CachedFrame {
+    image: CanvasKitImage;
+    width: number;
+    height: number;
+}
+
+const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 
 class PluginManager {
-    private registeredPlugins: Map<string, PluginInstance> = new Map();
-    private activeInstances: Map<string, PluginInstance> = new Map();
-    private failedPlugins: Set<string> = new Set();
-    private static readonly URL_HINT = /(url|uri|http|https|endpoint|cdn|href|src|remote|web)/i;
+    private ck?: CanvasKit;
+    private registered = new Map<string, RegisteredPlugin>();
+    private active = new Map<string, ActiveHandle>();
+    private frameCache = new Map<string, CachedFrame>();
+    private dirty = new Set<string>();
+    private pendingFrames = new Set<string>();
+    private pendingsSpawns = new Set<string>();
+    private frameReadyCallbacks: Array<() => void> = [];
 
     private versionSignal = createSignal(0);
     getVersion() { return this.versionSignal[0](); }
     private bumpVersion() { this.versionSignal[1](v => v + 1); }
 
-    private declaredURLProps(manifest: PluginManifest): boolean {
-        return Object.entries(manifest.usageProperties || {}).some(
-            ([key, desc]) => PluginManager.URL_HINT.test(key) || PluginManager.URL_HINT.test(desc),
-        );
-    }
+    constructor() {
 
-    constructor(){
-        this.registerPlugin(new ImagePlugin());
-        this.registerPlugin(new CounterWidgetPlugin());
-    }
-
-    registerPlugin(plugin: PluginInstance) {
-        this.registeredPlugins.set(plugin.manifest.id, plugin);
-        this.bumpVersion();
-    }
-
-    initNodePlugin(nodeId: string, pluginId: string, node: Node, baseContext: PluginContext){
-        const basePlugin = this.registeredPlugins.get(pluginId);
-        if(!basePlugin){
-            console.warn(`Plugin con id ${pluginId} no encontrado`);
-            return;
-        }
-
-        if(this.activeInstances.has(nodeId)){
-            this.destroyNodePlugin(nodeId);
-        }
-
-        const Ctor = basePlugin.constructor as new () => PluginInstance;
-        const instance : PluginInstance = new Ctor();
-
-        const needsNetwork = this.declaredURLProps(instance.manifest);
-        const hasNetwork = instance.manifest.permissions.includes("network");
-        if(needsNetwork && !hasNetwork) {
-            console.error(
-                `[${pluginId}] declara propiedades URL pero no pide permiso "network". Plugin rechazado en nodo ${nodeId}.`,
-            );
-            this.failedPlugins.add(nodeId);
-            try { instance.onDestroy(); } catch {}
-            return;
-        }
-
-        const declared = Object.keys(instance.manifest.usageProperties || {});
-        const filteredProps: Record<string, any> = {};
-        for(const key of declared){
-            if(key in node.properties) filteredProps[key] = node.properties[key];
-        }
-
-        const context: PluginContext = { ck: baseContext.ck };
-        if(instance.manifest.permissions.includes("node")) {
-            context.nodeApi = this.buildNodeApi(nodeId, instance);
-        }
-
-        if(hasNetwork) {
-            context.network = {
-                fetch: (input, init) => {
-                    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-
-                    if(!ALLOWEB_NETWORK_PROTOCOLS.test(url)){
-                        return Promise.reject(
-                            new Error(
-                                `[PluginManager] Protocolo no permitido para red: ${url}`,
-                            ),
-                        );
+        listen<{nodeId: string, method: string, args: any[] }>('plugin:node_api', (event) => {
+            const { nodeId, method, args } = event.payload;
+            try {
+                switch (method) {
+                    case 'updateTitle': {
+                        const current = getNode(nodeId);
+                        if (current) actionUpdateNodeTitle(nodeId, current.title || '', args[0]);
+                        break;
                     }
 
-                    return tauriFetch(input, init);
-                },
-            };
-        }
+                    case 'updateProperty':
+                        addNodeProperty(nodeId, args[0], args[1]);
+                        this.dirty.add(nodeId);
+                        this.bumpVersion();
+                        break;
+                    case 'resize':
+                        updateNodeSize(nodeId, args[0], args[1]);
+                        finalizeNodeSize(nodeId);
+                        break;
 
+                    case 'invalidateRender':
+                        console.log(`[plugin] invalidateRender for ${nodeId}`);
+                        this.dirty.add(nodeId);
+                        if (!this.pendingFrames.has(nodeId)) {
+                            const frame = this.frameCache.get(nodeId);
+                            if (frame) {
+                                this.dirty.delete(nodeId);
+                                void this.requestFrame(nodeId, frame.width, frame.height);
+                            }
+                        }
+                        break;
+                }
+            } catch (e) {
+                console.error(`[plugin] node_api ${method} failed for ${nodeId}:`, e);
+            }
+        }).catch(e => console.error('[plugin] failed to listen to node_api:', e));
+    }
+
+    async registerPluginDir(dir: string): Promise<PluginManifest | null> {
         try {
-            instance.onLoad(filteredProps, context);
-        } catch (error) {
-            console.error(
-                `Error en onLoad del plugin ${pluginId} (nodo ${nodeId}):`,
-                error,
-            );
-            this.failedPlugins.add(nodeId);
+            const manifest = await invoke<PluginManifest>('plugin_read_manifest', { pluginDir: dir});
+            this.registered.set(manifest.id, { manifest, dir});
+            this.bumpVersion();
+            return manifest;
+        } catch (e) {
+            console.error(`[plugin] failed to register from ${dir}:`, e);
+            return null;
+        }
+    }
+
+    async initNodePlugin(
+        nodeId: string,
+        pluginId: string,
+        node: Node,
+        baseContext: {ck?: CanvasKit}
+    ) : Promise<void> {
+        if(baseContext.ck && !this.ck) this.ck = baseContext.ck;
+
+        const entry = this.registered.get(pluginId);
+        if(!entry) {
+            console.warn(`[plugin] not registered: ${pluginId}`);
             return;
         }
 
-        this.activeInstances.set(nodeId, instance);
-        this.bumpVersion();
+        if(this.active.has(nodeId)) {
+            await this.destroyNodePlugin(nodeId);
+        }
+
+        if(this.pendingsSpawns.has(nodeId)) return;
+        this.pendingsSpawns.add(nodeId);
+
+        try {
+
+            const props: Record<string, unknown> = {};
+            for (const key of Object.keys(entry.manifest.usageProperties)) {
+                if (key in node.properties) props[key] = node.properties[key];
+            }
+
+            const manifest = await invoke<PluginManifest>('plugin_spawn', {
+                nodeId, pluginId, pluginDir: entry.dir, props
+            });
+            this.active.set(nodeId, { nodeId, pluginId, manifest} );
+            this.dirty.add(nodeId);
+            this.bumpVersion();
+
+        } catch (err) {
+            console.error(`[plugin] spawn failed for ${nodeId}:`, err);
+        } finally {
+            this.pendingsSpawns.delete(nodeId);
+        }
     }
 
     getNodeRenderFrame(nodeId: string, width: number, height: number): CanvasKitImage | null {
-        const instance = this.activeInstances.get(nodeId);
-        if(!instance?.render?.renderCanvas) return null;
+        if (!this.active.has(nodeId)) return null;
 
-        if(this.failedPlugins.has(nodeId)){
-            return null;
+        const w = Math.max(1, Math.round(width));
+        const h = Math.max(1, Math.round(height));
+
+        const cached = this.frameCache.get(nodeId);
+        const isDirty = this.dirty.has(nodeId);
+        const sizeMatches = cached && cached.width === w && cached.height === h;
+
+        if (sizeMatches && !isDirty) return cached.image;
+
+        if (!this.pendingFrames.has(nodeId)) {
+            this.dirty.delete(nodeId);
+            void this.requestFrame(nodeId, w, h);
         }
 
+        return cached?.image ?? null;
+    }
+
+    private async requestFrame(nodeId: string, width: number, height: number): Promise<void> {
+        if (!this.ck) return;
+        this.pendingFrames.add(nodeId);
         try {
-            return instance.render.renderCanvas(width, height);
-        } catch(error) {
-            console.error( `El plugin del nodo ${nodeId} lanzo un error critico:`,error);
-            this.failedPlugins.add(nodeId);
-            try {
-                instance.onDestroy();
-            } catch(_) {}
-            return null;
+            const buffer = await invoke<ArrayBuffer>('plugin_render_frame', { nodeId, width, height });
+            const bytes = new Uint8Array(buffer);
+
+            if (bytes.byteLength < 9) return; // sin frame
+
+            const format = bytes[0];
+            const fw = new DataView(bytes.buffer).getUint32(1, false);
+            const fh = new DataView(bytes.buffer).getUint32(5, false);
+            if (fw === 0 || fh === 0) return;
+
+            const payload = bytes.subarray(9);
+
+            if(format === 0 && payload.byteLength > MAX_FRAME_BYTES) {
+                console.error(`[plugin] frame too large for ${nodeId}: ${payload.byteLength} bytes`);
+                return;
+            }
+
+            if (format === 1 && payload.byteLength > MAX_FRAME_BYTES) {
+                console.error(`[plugin] encoded frame too large for ${nodeId}: ${payload.byteLength} bytes`);
+                return;
+            }
+
+            let image: CanvasKitImage | null = null;
+            if (format === 0) {
+                // RGBA crudo
+                image = this.ck.MakeImage(
+                    { width: fw, height: fh, colorType: this.ck.ColorType.RGBA_8888, alphaType: this.ck.AlphaType.Unpremul, colorSpace: this.ck.ColorSpace.SRGB },
+                    payload,
+                    fw * 4,
+                );
+            } else {
+                // Encoded (PNG/JPEG)
+                image = this.ck.MakeImageFromEncoded(payload);
+            }
+
+            if (!image) {
+                console.error(`[plugin] decode failed for ${nodeId} (format=${format})`);
+                return;
+            }
+
+            const old = this.frameCache.get(nodeId);
+            this.frameCache.set(nodeId, { image, width: fw, height: fh });
+            if (old) { try { old.image.delete(); } catch {} }
+            this.fireFrameReady();
+        } catch (err) {
+            console.error(`[plugin] frame request failed for ${nodeId}:`, err);
+        } finally {
+            this.pendingFrames.delete(nodeId);
         }
     }
 
-    getNodeHTML(nodeId: string, container: HTMLElement){
-        const instance = this.activeInstances.get(nodeId);
-        if(!instance?.render?.renderHTML) return;
+    onFrameReady(cb: () => void): () => void {
+        this.frameReadyCallbacks.push(cb);
+        return () => {
+            const i = this.frameReadyCallbacks.indexOf(cb);
+            if (i >= 0) this.frameReadyCallbacks.splice(i, 1);
+        };
+    }
 
-        try {
-            instance.render.renderHTML(container);
-        } catch (error) {
-            console.error(`Error al renderizar HTML del plugin en nodo ${nodeId}:`, error);
-            container.innerHTML = `<div style="color: red; font-size: 10px;">Error en Plugin HTML</div>`;
+    private fireFrameReady(): void {
+        for (const cb of this.frameReadyCallbacks) {
+            try { cb(); } catch (e) { console.error('[plugin] frame ready cb error:', e); }
         }
     }
 
-    destroyNodePlugin(nodeId: string) {
-        const instance = this.activeInstances.get(nodeId);
-        if(instance){
-            try{
-                instance.onDestroy();
-            }
-            catch(error){
-                console.error( `Error al destruir el plugin del nodo ${nodeId}:`, error);
-            }
-            this.activeInstances.delete(nodeId);
-            this.failedPlugins.delete(nodeId);
-            this.bumpVersion();
+    updateNodeProperties(nodeId: string, propertyName: string, propertyValue: any): void {
+        const handle = this.active.get(nodeId);
+        if (!handle) return;
+        if (!(propertyName in handle.manifest.usageProperties)) return;
+
+        invoke('plugin_property_change', {
+            nodeId, name: propertyName, value: propertyValue,
+        }).catch(e => console.error(`[plugin] property change failed:`, e));
+
+        this.dirty.add(nodeId);
+    }
+
+    async destroyNodePlugin(nodeId: string): Promise<void> {
+        const handle = this.active.get(nodeId);
+        if (!handle) return;
+
+        this.active.delete(nodeId);
+        this.dirty.delete(nodeId);
+        this.pendingFrames.delete(nodeId);
+        this.pendingsSpawns.delete(nodeId);
+        const cached = this.frameCache.get(nodeId);
+        if (cached) {
+            try { cached.image.delete(); } catch { /* */ }
+            this.frameCache.delete(nodeId);
+        }
+        this.bumpVersion();
+
+        try {
+            await invoke('plugin_destroy', { nodeId });
+        } catch (e) {
+            console.error(`[plugin] destroy failed for ${nodeId}:`, e);
         }
     }
 
     hasActiveInstance(nodeId: string): boolean {
-        return this.activeInstances.has(nodeId);
+        return this.active.has(nodeId);
     }
 
-    hasHtmlRenderer(nodeId: string): boolean {
-        const instance = this.activeInstances.get(nodeId);
-        return !!instance?.render && instance.render.renderType === 'HTML';
+    hasHtmlRenderer(_nodeId: string): boolean {
+        // Los plugins en sidecar siempre se pintan vía getNodeRenderFrame.
+        return false;
     }
 
-    getActiveInstacesIds(): string[] {
-        return Array.from(this.activeInstances.keys());
+    getNodeHTML(_nodeId: string, _container: HTMLElement): void {
+        // No-op.
+    }
+
+    getActiveInstancesIds(): string[] {
+        return Array.from(this.active.keys());
     }
 
     getRegisteredPluginsManifest(): PluginManifest[] {
-        const manifests : PluginManifest[] = [];
-        this.registeredPlugins.forEach(plugin => {
-            manifests.push(plugin.manifest);
-        });
-        return manifests;
+        return Array.from(this.registered.values()).map(e => e.manifest);
     }
 
-    getActivedPluginsView(): {view: PluginView; name: string; node: string}[] {
-        const views : {view: PluginView; name: string; node: string}[] = [];
-        this.activeInstances.forEach((plugin, nodeId) => {
-            views.push({view: plugin.view, name: plugin.manifest.name, node: nodeId});
-        });
-        return views;
-    }
-
-    updateNodeProperties(nodeId: string, propertyName: string, propertyValue: any){
-        const instance = this.activeInstances.get(nodeId);
-        if(!instance?.listeners?.onPropertyChanges) return;
-
-        if(!(propertyName in (instance.manifest.usageProperties || {}))) return;
-
-        try{
-            instance.listeners.onPropertyChanges(propertyName, propertyValue);
-        } catch (error) {
-            console.error(`Error al actualizar propiedades del plugin en el nodo ${nodeId}:`, error);
+    getActivePluginsView(): { view: PluginView; name: string; node: string }[] {
+        const out: { view: PluginView; name: string; node: string }[] = [];
+        for (const [nodeId, handle] of this.active) {
+            out.push({
+                view: this.makeView(nodeId, handle.manifest),
+                name: handle.manifest.name,
+                node: nodeId,
+            });
         }
+        return out;
     }
 
-    private buildNodeApi(
-        nodeId: string,
-        instance: PluginInstance
-    ): NonNullable<PluginContext['nodeApi']> {
+    private makeView(nodeId: string, manifest: PluginManifest): PluginView {
         return {
-            updateNodeTitle: (newTitle: string) => {
-                const current = getNode(nodeId);
-                if(!current) return;
-                actionUpdateNodeTitle(nodeId, current.title || "", newTitle);
-            },
+            renderView: (container: HTMLElement) => {
+                container.innerHTML = '';
 
-            updateProperty: (key: string, value: any) => {
-                if(!(key in (instance.manifest.usageProperties || {}))) {
-                    console.warn(
-                        `[${instance.manifest.id}] intento escribir propiedad no declarada: "${key}" (nodo ${nodeId})`,
-                    );
+                const wrap = document.createElement('div');
+                wrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;padding:4px;font-family:sans-serif;font-size:12px;color:#ddd;';
+
+                const header = document.createElement('div');
+                header.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:4px;';
+                header.innerHTML = `
+                    <div style="width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,rgba(154,196,209,0.35),rgba(154,196,209,0.1));border:1px solid rgba(154,196,209,0.25);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;color:white;">${manifest.name.charAt(0).toUpperCase()}</div>
+                    <div>
+                        <div style="font-weight:500;color:white;font-size:13px;">${manifest.name}</div>
+                        <div style="font-size:10px;color:#888;">Node: ${nodeId}</div>
+                    </div>
+                `;
+                wrap.appendChild(header);
+
+                if (!manifest.view || manifest.view.type !== 'form') {
+                    const empty = document.createElement('p');
+                    empty.style.cssText = 'color:#888;font-size:11px;margin:0;';
+                    empty.textContent = 'This plugin does not expose configuration fields.';
+                    wrap.appendChild(empty);
+                    container.appendChild(wrap);
                     return;
                 }
 
-                const current = getNode(nodeId);
-                if(!current) return;
-                addNodeProperty(nodeId, key, value);
-            },
+                const currentNode = getNode(nodeId);
+                if (currentNode)
+                for (const field of manifest.view.fields) {
+                    wrap.appendChild(this.renderField(nodeId, field, currentNode));
+                }
 
-            resize: (width: number, height: number) => {
-                updateNodeSize(nodeId, width, height);
-                finalizeNodeSize(nodeId);
-            }
-        }
+                container.appendChild(wrap);
+            },
+        };
     }
 
+    private renderField(nodeId: string, field: ViewField, node: Node | null): HTMLElement {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+
+        const label = document.createElement('label');
+        label.textContent = field.label;
+        label.style.cssText = 'font-size:11px;color:#aaa;font-weight:500;';
+        row.appendChild(label);
+
+        const currentValue = node?.properties?.[field.key];
+
+        if (field.type === 'text' || field.type === 'textarea') {
+            const input = field.type === 'textarea'
+                ? document.createElement('textarea')
+                : document.createElement('input');
+            if (input instanceof HTMLInputElement) input.type = 'text';
+            (input as HTMLInputElement | HTMLTextAreaElement).value = String(currentValue ?? '');
+            (input as HTMLInputElement | HTMLTextAreaElement).placeholder = field.placeholder ?? '';
+            input.style.cssText = 'width:100%;padding:6px 8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:4px;color:white;font-size:12px;font-family:inherit;outline:none;box-sizing:border-box;';
+            if (field.type === 'textarea') (input as HTMLTextAreaElement).rows = 4;
+
+            input.addEventListener('focus', () => { input.style.borderColor = 'rgba(154,196,209,0.5)'; });
+            input.addEventListener('blur', () => { input.style.borderColor = 'rgba(255,255,255,0.08)'; });
+
+            input.addEventListener('input', () => {
+                addNodeProperty(nodeId, field.key, input.value);
+            });
+
+            row.appendChild(input);
+
+            if (field.preview === 'image') {
+                const img = document.createElement('img');
+                img.style.cssText = 'width:100%;max-height:120px;object-fit:contain;border-radius:4px;margin-top:4px;background:rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.04);';
+                img.onerror = () => { img.style.display = 'none'; };
+                img.onload = () => { img.style.display = 'block'; };
+                const value = String(currentValue ?? '');
+                if (value) { img.src = value; } else { img.style.display = 'none'; }
+                input.addEventListener('input', () => {
+                    const v = input.value.trim();
+                    if (v) { img.src = v; img.style.display = 'block'; } else { img.style.display = 'none'; }
+                });
+                row.appendChild(img);
+            }
+
+        } else if (field.type === 'number') {
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.value = String(currentValue ?? 0);
+            input.min = String(field.min ?? '');
+            input.max = String(field.max ?? '');
+            input.style.cssText = 'width:100%;padding:6px 8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:4px;color:white;font-size:12px;outline:none;box-sizing:border-box;';
+            input.addEventListener('input', () => {
+                const num = parseFloat(input.value);
+                if (Number.isFinite(num)) addNodeProperty(nodeId, field.key, num);
+            });
+            row.appendChild(input);
+
+        } else if (field.type === 'boolean') {
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.checked = Boolean(currentValue);
+            input.addEventListener('change', () => {
+                addNodeProperty(nodeId, field.key, input.checked);
+            });
+            row.appendChild(input);
+
+        } else if (field.type === 'select') {
+            const select = document.createElement('select');
+            select.style.cssText = 'width:100%;padding:6px 8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:4px;color:white;font-size:12px;outline:none;box-sizing:border-box;';
+            for (const opt of field.options ?? []) {
+                const o = document.createElement('option');
+                o.value = opt.value;
+                o.textContent = opt.label;
+                if (String(currentValue) === opt.value) o.selected = true;
+                select.appendChild(o);
+            }
+            select.addEventListener('change', () => {
+                addNodeProperty(nodeId, field.key, select.value);
+            });
+            row.appendChild(select);
+        }
+
+        return row;
+    }
+
+    async destroyAllInstances(): Promise<void> {
+        const ids = Array.from(this.active.keys());
+        if (ids.length === 0) return;
+        await Promise.allSettled(ids.map(id => this.destroyNodePlugin(id)));
+    }
 }
 
 export const nodusPluginManager = new PluginManager();

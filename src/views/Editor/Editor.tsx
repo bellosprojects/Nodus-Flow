@@ -118,7 +118,7 @@ import {
 
 import { commitTransaction, startTransaction } from "../../core/history";
 import { setIsAppLoading, setLoadingAppMessage } from "../components/Transition";
-import { nodusPluginManager, PluginContext } from "../../plugins/plugins";
+import { nodusPluginManager } from "../../plugins/plugins";
 import { PluginPanel } from "./components/PluginPanel/PluginPanel";
 
 export const [isLayersPanelOpen, setIsLayersPanelOpen] = createSignal(false);
@@ -867,7 +867,7 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                         const CK = nodusCanvas.getCK();
                         if(!CK) return;
 
-                        const pluginContext : PluginContext = {
+                        const pluginContext = {
                             ck: CK,
                         };
 
@@ -876,9 +876,9 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                     }
                 });
 
-                const activeInstacesIds = nodusPluginManager.getActiveInstacesIds();
+                const activeInstancesIds = nodusPluginManager.getActiveInstancesIds();
 
-                activeInstacesIds.forEach(nodeId => {
+                activeInstancesIds.forEach(nodeId => {
                     if(!currentPluginNodeIds.has(nodeId)){
                         nodusPluginManager.destroyNodePlugin(nodeId);
                     }
@@ -1080,6 +1080,9 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
 
     const appWindow = getCurrentWindow();
     onMount(() => {
+
+        nodusPluginManager.registerPluginDir('C:/Users/bello/Documents/Programacion/TypeScript/nodus/runner/examples/counter');
+        nodusPluginManager.registerPluginDir('C:/Users/bello/Documents/Programacion/TypeScript/nodus/runner/examples/image-plugin');
         
         initializeEditorKeyboardEvents();
 
@@ -1118,6 +1121,8 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         }, 50);
 
         onCleanup(() => {
+
+            nodusPluginManager.destroyAllInstances();
             
             removeEditorKeyboardEvents();
             window.removeEventListener("keydown", handleViewerEscape);

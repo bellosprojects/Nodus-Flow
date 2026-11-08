@@ -31,13 +31,15 @@ tauri-plugin-store = "2.4.3"
 tauri-plugin-shell = "2.3.6"
 axum = "0.8"
 hex = "0.4"
+base64 = "0.22"
 rand = "0.8"
 sha2 = "0.10"
 subtle = "2"
-tokio = { version = "1", features = ["net", "sync", "time"] }
+tokio = { version = "1", features = ["net", "sync", "time", "io-util", "macros", "rt-multi-thread"] }
 uuid = { version = "1", features = ["v4"] }
 keyring = { version = "3.6", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
 jsonc-parser = { version = "0.29", features = ["cst", "serde"] }
-reqwest = { version = "0.13", features = ["blocking", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 dirs = "6"
 tauri-plugin-http = "2"
+tauri-kit-sidecar = "0.31.0"

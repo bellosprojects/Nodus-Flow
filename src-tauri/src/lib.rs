@@ -1,6 +1,10 @@
 use tauri_plugin_deep_link::DeepLinkExt;
 mod ai_bridge;
 mod mcp_stdio;
+mod sidecar;
+
+use std::sync::Arc;
+use sidecar::SidecarManager;
 
 use ai_bridge::{
     complete_ai_bridge_request, get_ai_bridge_status, list_ai_bridge_clients,
@@ -47,6 +51,7 @@ fn eval_heza(state: State<'_, HezaConsole>, expr: String) -> Result<String, Stri
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
@@ -56,6 +61,33 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .setup(|app| {
+
+            let listsner_port_slot = Arc::new(std::sync::Mutex::new(0u16));
+            let slot = listsner_port_slot.clone();
+            let app_handle = app.handle().clone();
+
+            tauri::async_runtime::spawn(async move {
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let port = listener.local_addr().unwrap().port();
+                *slot.lock().unwrap() = port;
+
+                let manager = Arc::new(SidecarManager {
+                    listener_port: port,
+                    pending_spawns: std::sync::Mutex::new(std::collections::HashMap::new()),
+                    active: std::sync::Mutex::new(std::collections::HashMap::new())
+                });
+
+                app_handle.manage(manager.clone());
+
+                sidecar::host::run_listener(listener, manager, app_handle).await;
+
+            });
+
+            for _ in 0..100 {
+                if *listsner_port_slot.lock().unwrap() != 0 { break; }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+
             let bridge_state = AiBridgeState::new(app.handle().clone())
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
             app.manage(bridge_state);
@@ -114,7 +146,13 @@ pub fn run() {
             ai_bridge::configure_ai_client,
             ai_bridge::unconfigure_ai_client,
             ai_bridge::list_ai_client_targets,
-            complete_ai_bridge_request
+            complete_ai_bridge_request,
+            sidecar::commands::plugin_spawn,
+            sidecar::commands::plugin_destroy,
+            sidecar::commands::plugin_property_change,
+            sidecar::commands::plugin_event,
+            sidecar::commands::plugin_render_frame,
+            sidecar::commands::plugin_read_manifest,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

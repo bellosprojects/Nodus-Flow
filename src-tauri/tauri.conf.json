@@ -23,7 +23,8 @@
     ],
     "security": {
       "csp": null
-    }
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
     "publisher": "Bello's Projects",
@@ -40,7 +41,8 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "bin/heza_console"
+      "bin/heza_console",
+      "bin/plugin-runner"
     ]
   },
   "plugins": {

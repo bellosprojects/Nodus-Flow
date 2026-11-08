@@ -1,0 +1,13 @@
+{
+  "id": "counter",
+  "name": "Counter",
+  "version": "1.0.0",
+  "apiVersion": "1",
+  "entryPoint": "dist/plugin.js",
+  "nodusVersion": "0.0.1",
+  "publisher": "local",
+  "description": "Test counter",
+  "usageProperties": { "count": "initial count" },
+  "tags": ["test"],
+  "permissions": ["node"]
+}

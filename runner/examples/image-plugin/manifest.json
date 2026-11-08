@@ -1,0 +1,27 @@
+{
+  "id": "com.nodus.image-plugin",
+  "name": "Image Renderer",
+  "version": "1.0.0",
+  "apiVersion": "1",
+  "entryPoint": "src/index.ts",
+  "nodusVersion": "0.0.1",
+  "publisher": "Nodus Flow",
+  "description": "Renderiza una imagen en la posicion del nodo respetando sus dimensiones y forma",
+  "usageProperties": {
+    "imageUrl": "URL de la imagen (de la web)"
+  },
+  "tags": ["images"],
+  "permissions": ["network", "node"],
+  "view": {
+    "type": "form",
+    "fields": [
+      {
+        "key": "imageUrl",
+        "label": "Image URL",
+        "type": "text",
+        "placeholder": "https://example.com/image.png",
+        "preview": "image"
+      }
+    ]
+  }
+}
