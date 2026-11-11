@@ -47,11 +47,11 @@ const appTools: AiToolDefinition[] = [
     },
     {
         name: "nodus.get_manual",
-        description: "Read the built-in Nodus user and agent manual without inspecting source code. Call before planning advanced diagram tasks; select overview, commands, nodes, connections, or workflows.",
+        description: "Read the built-in Nodus user and agent manual without inspecting source code. Call before planning advanced diagram tasks; select overview, commands, nodes, connections, workflows, or plugins.",
         inputSchema: schema({
             topic: {
                 type: "string",
-                enum: ["overview", "commands", "nodes", "connections", "workflows"],
+                enum: ["overview", "commands", "nodes", "connections", "workflows", "plugins"],
                 description: "Manual section. Defaults to overview; request a focused section for details."
             }
         })
@@ -109,6 +109,14 @@ const editorReadTools: AiToolDefinition[] = [
     {
         name: "nodus.list_connections",
         description: "List connections in the current diagram.",
+        inputSchema: schema({})
+    }
+];
+
+const pluginReadTools: AiToolDefinition[] = [
+    {
+        name: "nodus.list_plugins",
+        description: "List verified installed plugins, their descriptions, permissions, declared usageProperties and node instances. Call this before choosing or applying a plugin.",
         inputSchema: schema({})
     }
 ];
@@ -193,6 +201,7 @@ export const listAiTools = (options: CommandConsoleOptions): AiToolDefinition[] 
     }
     if (screen === "editor" && userData.currentRoomRole) {
         tools.push(...editorReadTools);
+        tools.push(...pluginReadTools);
         if (userData.currentRoomRole === "owner" || userData.currentRoomRole === "editor") {
             tools.push(...editorWriteTools);
         }
@@ -200,7 +209,7 @@ export const listAiTools = (options: CommandConsoleOptions): AiToolDefinition[] 
     return tools;
 };
 
-const extractManualTopic = async (topic: "overview" | "nodes" | "connections" | "workflows"): Promise<string> => {
+const extractManualTopic = async (topic: "overview" | "nodes" | "connections" | "workflows" | "plugins"): Promise<string> => {
     const { default: agentManual } = await import("../../docs/agentes-nodus.md?raw");
     const startMarker = `<!-- MCP_TOPIC:${topic}:START -->`;
     const endMarker = `<!-- MCP_TOPIC:${topic}:END -->`;
@@ -225,7 +234,8 @@ const getManual = async (topic: unknown): Promise<CommandConsoleResult> => {
         selectedTopic !== "overview" &&
         selectedTopic !== "nodes" &&
         selectedTopic !== "connections" &&
-        selectedTopic !== "workflows"
+        selectedTopic !== "workflows" &&
+        selectedTopic !== "plugins"
     ) {
         throw new Error(`Unknown Nodus manual topic: ${selectedTopic}`);
     }
@@ -341,6 +351,8 @@ export const callAiTool = async (
             return runCommand(`node get ${quote(getString(args, "selector"))} --json`, options);
         case "nodus.list_connections":
             return runCommand("connection list --json", options);
+        case "nodus.list_plugins":
+            return runCommand("plugin list --json", options);
         case "nodus.create_node":
             return runCommand(`node create ${quote(getString(args, "title"))}`, options);
         case "nodus.update_node": {

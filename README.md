@@ -37,13 +37,19 @@ Nodus Flow es una aplicación de escritorio para crear y compartir diagramas int
 
 - **Paleta de comandos** (`Ctrl+K`): buscar nodos, saltar a ellos y ejecutar acciones de edición, selección, conexiones, zoom, importación y exportación.
 - **Consola Nodus** (`Ctrl + Backquote` por defecto): disponible también en inicio de sesión, registro y licencia. Permite consultar el estado visible y operar el lobby, el editor y la ventana con comandos semánticos; el atajo se puede cambiar desde la consola.
+- **Plugins de nodos**: consulta los plugins instalados y verificados, inspecciona su descripción, permisos y propiedades declaradas, y asigna una instancia a un nodo mediante `pluginId`. Las instancias se pueden revisar o separar desde la consola.
 - **Integración local con IA y herramientas externas**: MCP por HTTP y un adaptador `stdio` incluido en la aplicación. AI Access puede configurar VS Code/Copilot, Claude Desktop y Cursor con confirmación y copias de respaldo; las credenciales se guardan en el almacén seguro del sistema.
+- **Acceso MCP remoto opcional**: un cliente compatible puede conectarse a través de un proxy o túnel HTTPS autenticado. La aplicación sigue escuchando solo en `127.0.0.1`; no se expone directamente a la red.
 - **Simulación de flujo de datos**: al habilitar el modo en la configuración, ejecutar el flujo desde un nodo elíptico seleccionado y visualizar su recorrido por las conexiones.
 - **Evaluación Heza** desde la paleta de comandos.
 
 El inicio de sesión y el registro desde la consola solicitan la contraseña en un campo enmascarado; las contraseñas no aparecen en el historial. Las acciones destructivas y el cierre de sesión solicitan confirmación, que se puede omitir explícitamente con `--yes` cuando el comando lo admite.
 
 La consola acepta comandos de Nodus; no es una terminal y no ejecuta Bash, PowerShell, JavaScript ni comandos del sistema.
+
+El marketplace de plugins está planeado para una próxima versión. La instalación y desinstalación desde la consola todavía no están disponibles.
+
+Ejemplo de uso: ejecuta `plugin list --json`, revisa `description`, `permissions` y `usageProperties` con `plugin inspect <plugin-id> --json`, y asigna una instancia con `plugin apply <plugin-id> <node-id>`. Esto establece `pluginId` en el nodo. Para retirarla sin borrar el nodo, usa `plugin detach <node-id>`. Consulta [runner/SECURITY.md](runner/SECURITY.md) antes de confiar en plugins de terceros.
 
 ### Importación, exportación y recuperación
 
@@ -88,7 +94,7 @@ Escribe `help` dentro de la consola para consultar la sintaxis. Los grupos de co
 
 Consulta la [guía completa de la consola](docs/consola.md) para ver cada variación, parámetro, permiso, confirmación y ejemplo de uso.
 
-Para conectar Copilot u otro cliente compatible, consulta la [guía de integración con IA](docs/integracion-ia.md) y la [referencia de capacidades para agentes](docs/agentes-nodus.md). La integración funciona en la aplicación Tauri, no en modo Vite; no expone credenciales de cuenta ni el intérprete Heza.
+Para conectar Copilot u otro cliente compatible, consulta la [guía de integración con IA](docs/integracion-ia.md) y la [referencia de capacidades para agentes](docs/agentes-nodus.md). El acceso remoto necesita un proxy/túnel HTTPS y un cliente que admita MCP Streamable HTTP con bearer token; el propio Nodus solo escucha en loopback. La integración funciona en la aplicación Tauri, no en modo Vite; no expone credenciales de cuenta ni el intérprete Heza.
 
 ```text
 app inspect [--json]
@@ -126,6 +132,7 @@ diagram import json
 
 node list|get|create|update|select|deselect|lock|unlock|delete ...
 node prop list|set|del ...
+plugin list|inspect|instances|apply|detach ...
 
 connection list|get|select|create|complete|style|delete ...
 connection prop list|set|del ...

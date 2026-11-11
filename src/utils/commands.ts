@@ -1,7 +1,7 @@
 // utils/commands.ts
 import { nodusCanvas } from "../core/NodusCanvas";
 import { connections } from "../models/connections";
-import { getNode, nodes, selectedNodesIds } from "../models/nodes";
+import { nodes, selectedNodesIds } from "../models/nodes";
 import { addCurrentProjectProperty, updateCurrentProjectName, userData } from "../models/userStore";
 import { 
     actionCreateNode, 
@@ -148,8 +148,6 @@ import { wsService } from "../core/socket";
 import { generarUUID } from "./math";
 import { generateMRFromER } from "./MRFromER";
 import { invoke } from "@tauri-apps/api/core";
-import { nodusPluginManager } from "../plugins/plugins";
-import { ImagePlugin } from "../plugins/ImagePlugin";
 
 export const importFromQuery = (_?: string) => {
     try {

@@ -107,6 +107,7 @@ import {
     listPublicRooms,
     type RoomVisibility
 } from "../services/rooms";
+import { nodusPluginManager } from "../plugins/plugins";
 
 export type CommandConsoleView = "lobby" | "editor";
 export type AuthView = "login" | "signup";
@@ -196,6 +197,7 @@ Diagram data (editor; selectors are exact IDs or exact node titles)
   node list|get <selector>|create "Title"|update <selector> --name/--x/--y/--width/--height/--color/--opacity/--radius/--style/--locked
   node select|deselect <selector>|lock|unlock all|delete <selector>|all|selected|disconnected [--yes]
   node prop list <node>|set <node> <key> <value>|del <node> <key>
+  plugin list|inspect <plugin-id>|instances|apply <plugin-id> <node>|detach <node>
   connection list|get <id>|select <id>|create <from-node> <to-node>|complete|style <id> <1..7>|delete <id>|all [--yes]
   connection prop list <id>|set <id> <key> <value>|del <id> <key>
   canvas clear|reset|zoom <0.1..5>
@@ -1595,6 +1597,99 @@ const nodeCommand = (command: ParsedCommand, options: CommandConsoleOptions): Co
     throw new Error('Unknown node command. Use "help" to see available commands.');
 };
 
+const pluginCommand = (command: ParsedCommand, options: CommandConsoleOptions): CommandConsoleResult => {
+    requireEditorScreen(options);
+    requireProject();
+    const [_, action, ...args] = command.words;
+    checkFlags(command.flags, []);
+
+    const manifests = nodusPluginManager.getRegisteredPluginsManifest();
+    const assignments = nodes.flatMap(node => {
+        const pluginId = node.properties.pluginId;
+        if (typeof pluginId !== "string" || !pluginId) return [];
+        return [{
+            pluginId,
+            nodeId: node.id,
+            title: node.title || "(untitled)",
+            active: nodusPluginManager.getActivePluginId(node.id) === pluginId
+        }];
+    });
+
+    if (action === "list") {
+        expectArgCount(args, 0, "plugin list [--json]");
+        const plugins = manifests.map(manifest => ({
+            ...manifest,
+            instances: assignments.filter(instance => instance.pluginId === manifest.id)
+        }));
+        const output = plugins.length
+            ? plugins.map(plugin =>
+                `${plugin.name} v${plugin.version} (${plugin.id}) - ${plugin.description || "No description"}`
+            ).join("\n")
+            : "No installed plugins.";
+        return success(output, {
+            plugins,
+            unresolvedAssignments: assignments.filter(instance =>
+                !manifests.some(manifest => manifest.id === instance.pluginId)
+            )
+        });
+    }
+
+    if (action === "instances") {
+        expectArgCount(args, 0, "plugin instances [--json]");
+        return success(
+            assignments.length
+                ? assignments.map(instance =>
+                    `${instance.pluginId} -> ${instance.title} (${instance.nodeId})${instance.active ? " [active]" : " [starting/inactive]"}`
+                ).join("\n")
+                : "No plugin instances assigned to nodes.",
+            assignments
+        );
+    }
+
+    if (action === "inspect") {
+        expectArgCount(args, 1, "plugin inspect <plugin-id> [--json]");
+        const pluginId = required(args[0], "plugin ID");
+        const manifest = manifests.find(item => item.id === pluginId);
+        if (!manifest) throw new Error(`Installed plugin not found: ${pluginId}`);
+        const result = {
+            ...manifest,
+            instances: assignments.filter(instance => instance.pluginId === manifest.id)
+        };
+        return success(JSON.stringify(result, null, 2), result);
+    }
+
+    if (action === "apply") {
+        requireEditor();
+        expectArgCount(args, 2, "plugin apply <plugin-id> <node-selector>");
+        const pluginId = required(args[0], "plugin ID");
+        const manifest = manifests.find(item => item.id === pluginId);
+        if (!manifest) throw new Error(`Installed plugin not found: ${pluginId}`);
+        const node = findNode(required(args[1], "node ID or title"));
+        actionSetNodeProperty(node.id, "pluginId", pluginId);
+        return success(`Applied plugin "${pluginId}" to node "${node.title || node.id}".`, {
+            pluginId,
+            nodeId: node.id
+        });
+    }
+
+    if (action === "detach") {
+        requireEditor();
+        expectArgCount(args, 1, "plugin detach <node-selector>");
+        const node = findNode(required(args[0], "node ID or title"));
+        const pluginId = node.properties.pluginId;
+        if (typeof pluginId !== "string" || !pluginId) {
+            throw new Error(`Node "${node.title || node.id}" has no plugin assigned.`);
+        }
+        actionDeleteNodeProperty(node.id, "pluginId");
+        return success(`Detached plugin "${pluginId}" from node "${node.title || node.id}".`, {
+            pluginId,
+            nodeId: node.id
+        });
+    }
+
+    throw new Error("Usage: plugin list|inspect <plugin-id>|instances|apply <plugin-id> <node>|detach <node>");
+};
+
 const connectionCommand = (command: ParsedCommand, options: CommandConsoleOptions): CommandConsoleResult => {
     requireEditorScreen(options);
     requireProject();
@@ -1788,6 +1883,7 @@ const execute = async (
     }
     if (domain === "project") return projectCommand(command, options);
     if (domain === "node") return nodeCommand(command, options);
+    if (domain === "plugin") return pluginCommand(command, options);
     if (domain === "connection") return connectionCommand(command, options);
     throw new Error(`Unknown command "${domain}". This is not a system shell; use "help".`);
 };

@@ -19,7 +19,7 @@ export function estimateTextLayout(
     text: string, 
     maxWidth: number, 
     fontSize: number = 15,
-    fontFamily: string = "Inter, sans-serif"
+    _fontFamily: string = "Inter, sans-serif"
 ): TextLayout {
     if (!text || text.trim() === "") {
         return {

@@ -905,7 +905,21 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                 const currentPluginNodeIds = new Set(nodesWithPlugin.map(n => n.id));
 
                 nodesWithPlugin.forEach(node => {
-                    if(!nodusPluginManager.hasActiveInstance(node.id)){
+                    const activePluginId = nodusPluginManager.getActivePluginId(node.id);
+                    if (activePluginId && activePluginId !== node.properties.pluginId) {
+                        void nodusPluginManager.destroyNodePlugin(node.id).then(() => {
+                            const currentNode = nodes.find(item => item.id === node.id);
+                            const pluginId = currentNode?.properties.pluginId;
+                            const CK = nodusCanvas.getCK();
+                            if (!currentNode || typeof pluginId !== "string" || !pluginId || !CK) return;
+                            void nodusPluginManager.initNodePlugin(
+                                currentNode.id,
+                                pluginId,
+                                currentNode,
+                                { ck: CK }
+                            );
+                        });
+                    } else if (!activePluginId) {
                         const CK = nodusCanvas.getCK();
                         if(!CK) return;
 

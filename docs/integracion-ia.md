@@ -1,20 +1,21 @@
 # Integración de Nodus con clientes de IA y otras herramientas
 
-Nodus ofrece un puente local opcional para que un cliente MCP o un cliente propio pueda consultar y operar la instancia de escritorio abierta. No se conecta a un proveedor de IA por sí mismo: el cliente (por ejemplo, VS Code/Copilot) decide qué información enviar a su modelo.
+Nodus ofrece un puente MCP opcional para que un cliente compatible pueda consultar y operar la instancia de escritorio abierta. No se conecta a un proveedor de IA por sí mismo: el cliente decide qué información enviar a su modelo.
 
 ## Alcance actual
 
-- **MCP Streamable HTTP:** endpoint MCP nativo para clientes que puedan conectarse por HTTP.
+- **MCP Streamable HTTP:** endpoint MCP nativo para clientes compatibles con HTTP. Nodus solo escucha en loopback; clientes remotos pueden llegar mediante un proxy o túnel HTTPS configurado por el usuario.
 - **MCP por `stdio`:** adaptador integrado en el ejecutable de Nodus para clientes que solo acepten procesos locales; no necesita Node.js ni el archivo `.mjs`.
 - **Configuración asistida:** AI Access puede añadir Nodus a VS Code/Copilot, Claude Desktop o Cursor, con confirmación y copia de respaldo de la configuración existente.
 - **JSON-RPC 2.0 heredado:** el endpoint `/v1/rpc` sigue disponible para el adaptador Node y clientes propios.
 - **Herramientas tipadas:** operaciones de uso frecuente para inspeccionar y editar proyectos/diagramas, exportar y administrar salas.
-- **Manual integrado para agentes (`nodus_get_manual`):** devuelve desde la app una sección de capacidades, comandos, propiedades, estilos o flujos de trabajo; el agente no necesita inspeccionar el código fuente.
+- **Manual integrado para agentes (`nodus_get_manual`):** devuelve desde la app una sección de capacidades, comandos, plugins, propiedades, estilos o flujos de trabajo; el agente no necesita inspeccionar el código fuente.
+- **Plugins instalados (`nodus_list_plugins`):** enumera manifiestos verificados, descripciones, propiedades declaradas y asignaciones a nodos.
 - **`nodus.command`:** herramienta semántica general que permite invocar el resto de la consola Nodus, con restricciones adicionales para llamadas externas.
 - **Ejecución en la instancia activa:** las llamadas se reenvían a la ventana Tauri y usan los mismos servicios, stores y acciones de la aplicación.
 - **Permisos existentes:** las acciones respetan sesión, licencia, sala y rol actual. La API no concede privilegios nuevos.
 
-El puente se ejecuta en el dispositivo y solo mientras está habilitado en Nodus. El MVP no es un servicio remoto ni una API accesible por la red local.
+El puente se ejecuta en el dispositivo y solo mientras está habilitado en Nodus. Nodus no enlaza el servicio directamente a LAN o Internet: el acceso desde otro equipo requiere un proxy/túnel HTTPS y un cliente que admita el transporte MCP y la autenticación configurada.
 
 ## Requisito del ejecutable nativo
 
@@ -65,6 +66,67 @@ http://127.0.0.1:47831/mcp
 Usa `POST` con `Content-Type: application/json`, `Accept: application/json, text/event-stream` y `Authorization: Bearer <token-de-emparejamiento>`. Después de `initialize`, incluye `MCP-Protocol-Version` con la versión negociada. Nodus soporta `initialize`, `ping`, `tools/list` y `tools/call`; acepta notificaciones con HTTP 202. El servidor es stateless y no ofrece un stream SSE persistente: las solicitudes GET devuelven 405. Para seguridad, solo enlaza a loopback, rechaza cabeceras `Origin`, valida `Host` y requiere un token emparejado.
 
 En Windows, VS Code/Copilot, Claude Desktop y Cursor se configuran mediante el adaptador `stdio` integrado para no persistir el bearer token en sus archivos. Clientes que admitan Streamable HTTP pueden usar el endpoint directamente si cuentan con un campo de secreto seguro para la cabecera de autorización.
+
+### Acceso remoto mediante proxy o túnel HTTPS
+
+El endpoint MCP existente se puede publicar de forma remota **sin cambiar el bind de Nodus**. Usa un proxy inverso que termine TLS y reenvíe `/mcp` a `http://127.0.0.1:47831/mcp` en el mismo equipo que ejecuta Nodus. El proxy debe reemplazar `Host` por `127.0.0.1:47831`, conservar la cabecera `Authorization` y los encabezados MCP, y no enviar una cabecera `Origin`; Nodus rechaza solicitudes que no llegan por loopback, con otro `Host` o con `Origin`.
+
+Ejemplo ilustrativo de la ubicación Nginx (la configuración TLS/certificado del bloque `server` debe habilitarse por separado):
+
+```nginx
+location = /mcp {
+    proxy_pass http://127.0.0.1:47831/mcp;
+    proxy_http_version 1.1;
+    proxy_set_header Host 127.0.0.1:47831;
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header Origin "";
+    proxy_buffering off;
+}
+```
+
+Si el proxy HTTPS está en otra máquina, establece un túnel SSH inverso limitado a loopback en el servidor proxy; por ejemplo, iniciado desde el equipo con Nodus:
+
+```text
+ssh -N -R 127.0.0.1:14783:127.0.0.1:47831 usuario@servidor-proxy
+```
+
+En ese caso, configura `proxy_pass` hacia `http://127.0.0.1:14783/mcp` en el servidor proxy. Usa una cuenta SSH restringida y mantén el puerto reenviado accesible solo desde el proxy. No habilites `GatewayPorts` para este túnel.
+
+En un cliente VS Code compatible con MCP HTTP, una entrada de usuario con contraseña evita guardar el token en el archivo:
+
+```json
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "nodus-bridge-token",
+      "description": "Token de cliente emparejado con Nodus",
+      "password": true
+    }
+  ],
+  "servers": {
+    "nodus-flow-remote": {
+      "type": "http",
+      "url": "https://nodus.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:nodus-bridge-token}"
+      }
+    }
+  }
+}
+```
+
+Sustituye `nodus.example.com` por el hostname HTTPS de tu proxy y crea un cliente emparejado desde AI Access. Para otros clientes, configura su transporte HTTP, URL y secreto mediante su almacén seguro. Una entrada `stdio` como [.vscode/mcp.json](../.vscode/mcp.json) es solo local; cambiar de `stdio` a `http` es una nueva configuración del cliente, no una migración automática del token.
+
+Algunos clientes MCP remotos requieren OAuth en vez de aceptar una cabecera bearer estática: **Nodus no implementa OAuth para el puente**. En ese caso, usa un cliente compatible con bearer, continúa con el adaptador local `stdio`, o coloca delante un gateway de confianza que implemente OAuth y maneje de forma segura la credencial Nodus.
+
+El ejemplo con `promptString` requiere un cliente VS Code que admita entradas MCP interactivas. El harness Copilot portátil descrito en la [guía de prueba local](guia-prueba-integracion-ia-local.md) no las admite; en ese modo, la migración de la configuración local no puede transportar el secreto de forma segura. Usa el harness Local, la configuración `stdio` creada por **AI Access** en una instalación compatible, o un gateway de confianza con el flujo de autenticación que acepte ese harness. No copies el token a `.mcp.json`.
+
+**Advertencias:** TLS protege el token durante el tránsito solo hasta el proxy; protege también el tramo proxy-a-Nodus (misma máquina o túnel SSH), restringe quién puede conectarse, aplica límites/rate limiting en el proxy y revoca inmediatamente los emparejamientos expuestos. El bearer token permite operar la instancia como ese cliente, sujeto al rol/sesión actuales; no lo compartas con un servicio o persona no confiable. No expongas `47831` directamente a una red ni uses HTTP público sin TLS. Publicar el proxy da acceso a los datos del diagrama que las herramientas devuelvan.
+
+La configuración local de [.vscode/mcp.json](../.vscode/mcp.json) y la configuración automática de **AI Access** usan `stdio`; no convierten una conversación remota en una que pueda acceder a Nodus. La advertencia de migración que presente un cliente corresponde a su propio formato/almacenamiento MCP, no habilita por sí sola el acceso remoto. Para usar Nodus desde un chat alojado, el anfitrión debe permitir servidores MCP remotos Streamable HTTP, guardar el secreto y cargar sus herramientas en esa conversación. Si el anfitrión solo soporta OAuth, la integración directa no está disponible.
+
+La compatibilidad la determina el cliente/agente, no el modelo por sí solo: Copilot, Gemini u otro chat deben ofrecer MCP remoto Streamable HTTP y una opción segura para la credencial. Si no pueden conectarse a un MCP externo, esta documentación no puede habilitar herramientas en la conversación actual; usa un cliente con soporte MCP o un gateway de confianza compatible con su autenticación.
 
 ## API JSON-RPC local heredada
 

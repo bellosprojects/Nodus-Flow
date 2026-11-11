@@ -962,6 +962,60 @@ node prop delete node-id-123 status
 
 Elimina una propiedad existente. `delete` es alias de `del`. Requiere rol de edición; si la propiedad no existe, la consola informa error.
 
+## Plugins: `plugin`
+
+Los comandos de plugins requieren un proyecto abierto en el editor. La lista muestra plugins instalados y verificados por Nodus; no instala ni desinstala archivos. La consola no ofrece todavía un marketplace.
+
+### `plugin list`
+
+```text
+plugin list
+plugin list --json
+```
+
+Lista nombre, ID, versión y descripción de cada plugin instalado. Con `--json`, devuelve también el manifiesto completo, incluidas `permissions`, `allowedHosts`, etiquetas y `usageProperties`, además de los nodos que tienen asignado cada plugin. Las asignaciones a IDs que no están instalados se incluyen en `unresolvedAssignments`.
+
+### `plugin inspect <plugin-id>`
+
+```text
+plugin inspect com.example.counter --json
+```
+
+Devuelve el manifiesto completo de un plugin instalado por ID exacto, con las instancias asignadas. Lee la descripción y `usageProperties` antes de seleccionar o configurar un plugin: cada clave de `usageProperties` describe una propiedad que el plugin recibe desde el nodo.
+
+### `plugin instances`
+
+```text
+plugin instances
+plugin instances --json
+```
+
+Lista las asignaciones `pluginId` de los nodos e indica si la instancia está activa. Una instancia puede aparecer como iniciándose/inactiva durante el arranque o si falta el plugin correspondiente.
+
+### `plugin apply <plugin-id> <node-selector>`
+
+```text
+plugin apply com.example.counter "Customer"
+```
+
+Requiere rol `owner` o `editor`. Asigna el plugin instalado al nodo exacto estableciendo su propiedad `pluginId` con el ID del manifiesto. El editor crea la instancia del plugin para ese nodo; si el plugin ya estaba asignado, se selecciona el nuevo ID. El selector puede ser un ID o título exacto; usa el ID si hay títulos repetidos.
+
+También se puede instanciar con el comando general de propiedades:
+
+```text
+node prop set "Customer" pluginId com.example.counter
+```
+
+Antes de aplicarlo, consulta `plugin inspect` o `plugin list --json`: el plugin recibe las propiedades del nodo declaradas en `usageProperties`, y sus permisos solicitados y descripción deben revisarse. El plugin se ejecuta en el host aislado por proceso descrito en [runner/SECURITY.md](../runner/SECURITY.md); esa separación no es un sandbox completo del sistema operativo.
+
+### `plugin detach <node-selector>`
+
+```text
+plugin detach "Customer"
+```
+
+Requiere rol `owner` o `editor`. Elimina `pluginId` del nodo, lo que detiene su instancia en el editor sin borrar el nodo ni sus otras propiedades. No desinstala el plugin.
+
 ## Conexiones: `connection`
 
 Estos comandos requieren editor y proyecto abierto. Las consultas y selección son de lectura; creación/cambio/eliminación requieren rol `owner` o `editor`.

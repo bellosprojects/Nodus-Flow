@@ -5,6 +5,9 @@ import { addNodeProperty, finalizeNodeSize, getNode, Node, updateNodeSize } from
 import { actionUpdateNodeTitle } from "../core/actions";
 import { invoke } from "@tauri-apps/api/core";
 
+// Por ahora solo se usan
+// node: editar propiedades del nodo
+// network: hacer peticiones https/http
 export type Permission = "node" | "network" | "assets" | "channels";
 
 export type ViewFieldType = 'text' | 'textarea' | 'number' | 'boolean' | 'select';
@@ -35,6 +38,8 @@ export interface PluginManifest {
     nodusVersion: string;
     publisher: string;
     description: string;
+    // Las propiedades van de la forma
+    // propertyName: descripcion (que hace con la propiedad o para que la usa)
     usageProperties: Record<string, string>;
     tags: string[];
     permissions: Permission[];
@@ -151,6 +156,7 @@ class PluginManager {
 
         if(this.pendingsSpawns.has(nodeId)) return;
         this.pendingsSpawns.add(nodeId);
+        let nextPlugin: { pluginId: string; node: Node } | undefined;
 
         try {
 
@@ -162,14 +168,27 @@ class PluginManager {
             const manifest = await invoke<PluginManifest>('plugin_spawn', {
                 nodeId, pluginId, pluginDir: entry.dir, props
             });
-            this.active.set(nodeId, { nodeId, pluginId, manifest} );
-            this.dirty.add(nodeId);
-            this.bumpVersion();
+            const currentNode = getNode(nodeId);
+            if (!currentNode || currentNode.properties.pluginId !== pluginId) {
+                await invoke('plugin_destroy', { nodeId });
+                const currentPluginId = currentNode?.properties.pluginId;
+                if (currentNode && typeof currentPluginId === "string" && currentPluginId) {
+                    nextPlugin = { pluginId: currentPluginId, node: currentNode };
+                }
+            } else {
+                this.active.set(nodeId, { nodeId, pluginId, manifest });
+                this.dirty.add(nodeId);
+                this.bumpVersion();
+            }
 
         } catch (err) {
             console.error(`[plugin] spawn failed for ${nodeId}:`, err);
         } finally {
             this.pendingsSpawns.delete(nodeId);
+        }
+
+        if (nextPlugin) {
+            await this.initNodePlugin(nodeId, nextPlugin.pluginId, nextPlugin.node, baseContext);
         }
     }
 
@@ -298,6 +317,10 @@ class PluginManager {
 
     hasActiveInstance(nodeId: string): boolean {
         return this.active.has(nodeId);
+    }
+
+    getActivePluginId(nodeId: string): string | undefined {
+        return this.active.get(nodeId)?.pluginId;
     }
 
     getActiveInstancesIds(): string[] {

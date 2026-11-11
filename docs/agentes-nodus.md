@@ -4,6 +4,7 @@ Esta referencia describe las herramientas MCP y el comportamiento del editor par
 
 - `overview`: procedimiento y mapa de temas.
 - `commands`: manual completo de la consola, con sintaxis, parámetros, permisos y ejemplos.
+- `plugins`: cómo inspeccionar, configurar e instanciar plugins instalados.
 - `nodes`: campos, estilos y propiedades avanzadas de nodos.
 - `connections`: rutas, estilos y propiedades avanzadas de conexiones.
 - `workflows`: procedimientos para construir y verificar diagramas.
@@ -13,7 +14,7 @@ En clientes MCP los nombres se muestran con guion bajo, por ejemplo `nodus_get_m
 <!-- MCP_TOPIC:overview:START -->
 ## Cómo trabajar con Nodus
 
-Antes de diseñar o editar un diagrama, consulta `nodus_get_manual` con el tema que necesites. Si no sabes qué tema aplica, consulta `overview` y luego `nodes`, `connections` o `workflows`. Para una tarea que implique comandos poco comunes, consulta también `commands`.
+Antes de diseñar o editar un diagrama, consulta `nodus_get_manual` con el tema que necesites. Si no sabes qué tema aplica, consulta `overview` y luego `nodes`, `connections`, `workflows` o `plugins`. Para una tarea que implique comandos poco comunes, consulta también `commands`.
 
 La aplicación ejecuta las operaciones en la sala abierta y bajo la sesión actual. Primero inspecciona el estado y confirma el proyecto activo. No cambies ni borres contenido existente si la petición no lo autoriza. En tareas de prueba, crea un proyecto temporal con nombre explícito y no lo elimines hasta confirmar su identidad.
 
@@ -35,6 +36,7 @@ Las herramientas disponibles dependen de la pantalla y del rol. La ausencia de u
 - `nodus_inspect_diagram`: estado del editor, selección, cámara, propiedades del proyecto e historial.
 - `nodus_list_nodes`, `nodus_get_node`, `nodus_create_node`, `nodus_update_node`, `nodus_delete_node`: nodos.
 - `nodus_list_connections`, `nodus_create_connection`, `nodus_delete_connection`: conexiones.
+- `nodus_list_plugins`: manifiestos de plugins instalados y sus asignaciones a nodos; consulta sus descripciones y `usageProperties` antes de aplicar uno.
 - `nodus_export_diagram`: exportar como PNG, SVG o JSON.
 - `nodus_command`: una instrucción semántica de la consola. No es una terminal.
 - `nodus_get_manual`: consultar esta referencia o la guía completa de comandos.
@@ -49,6 +51,30 @@ La lista concreta de cada momento se obtiene llamando `tools/list`; prevalece so
 - Los selectores de nodos aceptan ID exacto o título exacto. Usa el ID cuando los títulos puedan repetirse.
 - Crear una conexión entre dos nodos ya conectados puede fallar. No reintentes en bucle: lista las conexiones y comprueba primero.
 <!-- MCP_TOPIC:overview:END -->
+
+<!-- MCP_TOPIC:plugins:START -->
+## Plugins instalados
+
+Antes de usar un plugin, llama `nodus_list_plugins` o `nodus_command` con `plugin list --json`. Revisa su `description`, publisher, permisos, `allowedHosts` y `usageProperties`. Cada entrada de `usageProperties` es el nombre de una propiedad del nodo y su descripción indica qué dato usa o espera el plugin. No inventes propiedades ni valores: consulta el manifiesto y pregunta al usuario si el significado o el valor requerido no está claro.
+
+Los plugins se instancian en un nodo asignando la propiedad `pluginId` al ID exacto del manifiesto:
+
+```text
+nodus_command(command="plugin apply com.example.counter node-id-123")
+```
+
+También se puede usar `node prop set <node-selector> pluginId <plugin-id>`. En ambas formas la instancia se inicia en el editor activo y requiere rol `owner` o `editor`. Después, usa `plugin instances --json` y lee el nodo para verificar la asignación. Para quitar la instancia sin borrar el nodo, usa `plugin detach <node-selector>`; esto elimina solo `pluginId`.
+
+Comandos de consola disponibles:
+
+- `plugin list [--json]`: lista plugins verificados, manifiestos, propiedades e instancias asignadas.
+- `plugin inspect <plugin-id> [--json]`: muestra los detalles de un plugin instalado y sus instancias.
+- `plugin instances [--json]`: lista los nodos con `pluginId` y el estado de actividad observado.
+- `plugin apply <plugin-id> <node-selector>`: asigna un plugin instalado al nodo.
+- `plugin detach <node-selector>`: elimina la asignación sin desinstalar el plugin.
+
+La instalación y desinstalación no están disponibles en la consola. No afirmes que un plugin fue instalado: `plugin list` muestra lo que Nodus reconoce como instalado y válido. El marketplace de plugins está planeado para una próxima versión.
+<!-- MCP_TOPIC:plugins:END -->
 
 <!-- MCP_TOPIC:nodes:START -->
 ## Nodos: campos básicos y geometría
