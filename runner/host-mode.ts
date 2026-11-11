@@ -25,6 +25,12 @@ async function loadPlugin(pluginDir: string): Promise<{manifest: PluginManifest;
 }
 
 export async function runHostMode(opts:HoseModeOptions): Promise<void> {
+    
+    delete (globalThis as any).localStorage;
+    delete (globalThis as any).sessionStorage;
+    delete (globalThis as any).indexedDB;
+    delete (globalThis as any).caches;
+    
     const {manifest, factory } = await loadPlugin(opts.pluginDir);
     console.log(`[runner] loaded ${manifest.id} v${manifest.version}`);
 
@@ -42,6 +48,22 @@ export async function runHostMode(opts:HoseModeOptions): Promise<void> {
 
     const [ hostname, portStr ] = opts.host.split(":");
     const conn = await Deno.connect({ hostname, port: parseInt(portStr, 10 )});
+    
+    try {
+        await Deno.permissions.revoke({ name: "net" });
+        const status = await Deno.permissions.query({ name: "net" });
+        console.log(`[runner] net locked: ${status.state}`);
+    } catch (e) {
+        console.warn(`[runner] could not revoke net:`, e);
+    }
+
+    Deno.connect = function() {
+        throw new Error("El acceso a Deno.connect() ha sido bloqueado explícitamente.");
+    };
+
+    const denoRef = (globalThis as any).Deno;
+    delete (globalThis as any).Deno;
+    
     const ipc = new FramedConnection(conn);
 
     await ipc.sendJson({

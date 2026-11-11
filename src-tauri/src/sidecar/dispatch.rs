@@ -76,9 +76,16 @@ async fn do_network_fetch(
         return Err("permission denied: network".into());
     }
 
-    let url = args.get(0).and_then(|v| v.as_str()).ok_or("missing url")?;
-    if !url.starts_with("https://") && !url.starts_with("http://") {
-        return Err(format!("protocol not allowed: {url}"));
+    let url_str = args.get(0).and_then(|v| v.as_str()).ok_or("missing url")?;
+    if !url_str.starts_with("https://") && !url_str.starts_with("http://") {
+        return Err(format!("protocol not allowed: {url_str}"));
+    }
+
+    let parsed = reqwest::Url::parse(url_str).map_err(|e| format!("Invalid url: {e}"))?;
+    let host = parsed.host_str().ok_or("missing host")?;
+
+    if !is_host_allowed(host, sidecar.manifest.allowed_hosts.as_deref()) {
+        return Err(format!("host not allowed: {host}"));
     }
 
     let init = args.get(1).cloned().unwrap_or(serde_json::Value::Null);
@@ -90,7 +97,7 @@ async fn do_network_fetch(
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())?;
-    let mut req = client.request(method.parse().map_err(|e| format!("bad method: {e}"))?, url);
+    let mut req = client.request(method.parse().map_err(|e| format!("bad method: {e}"))?, url_str);
 
     if let Some(headers) = init.get("headers").and_then(|v| v.as_object()) {
         for (k, v) in headers {
@@ -118,4 +125,19 @@ async fn do_network_fetch(
         "headers": headers,
         "body": body_b64,
     }))
+}
+
+fn is_host_allowed(host: &str, allowed: Option<&[String]>) -> bool {
+    let Some(list) = allowed else { return false; };
+    for pattern in list {
+        if pattern == "*" { return true; }
+        if let Some(suffix) = pattern.strip_prefix("*.") {
+            if host.eq_ignore_ascii_case(suffix) || host.to_ascii_lowercase().ends_with(&format!(".{}", suffix.to_ascii_lowercase())) {
+                return true;
+            }
+        } else if pattern.eq_ignore_ascii_case(host) {
+            return true;
+        }
+    }
+    false
 }

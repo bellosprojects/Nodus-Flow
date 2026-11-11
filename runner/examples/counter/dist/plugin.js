@@ -1,5 +1,9 @@
+
+
 export default function createCounter() {
   let count = 0;
+  let _ctx;
+
   return {
     render: {
       renderType: "Skia",
@@ -22,6 +26,7 @@ export default function createCounter() {
       count = props.count ?? 0;
       console.log(`[counter] onLoad count=${count}`);
       ctx.nodeApi?.updateTitle(`Counter (${count})`);
+      _ctx = ctx;
     },
     listeners: {
       onPropertyChanges(name, value) {
@@ -30,9 +35,14 @@ export default function createCounter() {
           console.log(`[counter] count -> ${count}`);
         }
       },
+      onMouseMove(x, y) {
+        count = 10 - (y / 20) - (x / 20);
+        _ctx.nodeApi?.invalidateRender();
+      }
     },
     onDestroy() {
       console.log(`[counter] onDestroy final=${count}`);
+      _ctx.nodeApi?.updateProperty('count', Math.floor(x));
     },
   };
 }

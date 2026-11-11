@@ -57,7 +57,7 @@ import { manageResizing } from "../../utils/resizing";
 import { obtenerColorTexto } from "../../utils/color";
 
 import { moveNodeThrottle, wsService } from "../../core/socket";
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { nodusCanvas } from "../../core/NodusCanvas";
 
 // RENDERIZACION
@@ -118,8 +118,10 @@ import {
 
 import { commitTransaction, startTransaction } from "../../core/history";
 import { setIsAppLoading, setLoadingAppMessage } from "../components/Transition";
-import { nodusPluginManager } from "../../plugins/plugins";
+import { InstalledPlugin, nodusPluginManager } from "../../plugins/plugins";
 import { PluginPanel } from "./components/PluginPanel/PluginPanel";
+import { invoke } from "@tauri-apps/api/core";
+import { appDataDir } from "@tauri-apps/api/path";
 
 export const [isLayersPanelOpen, setIsLayersPanelOpen] = createSignal(false);
 export const [isEditPanelOpen, setIsEditPanelOpen] = createSignal(true);
@@ -310,6 +312,8 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
     let isConnecting = false;
     let isSelecting = false;
     let isCreating = false;
+
+    let lastMouseMoveDispatch = 0;
     
     let connectionSourceId: string | null = null;
     let connectionPoint: {x: number, y: number, direction: ANCHOR_POINT} | null = null;
@@ -357,9 +361,37 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         editor.style.padding = `${verticalPadding}px ${basePadding}px`;
     };
 
+    const dispatchPluginEvent = (
+        event: 'click' | 'mousemove' | 'dblclick' | 'rightclick' | 'mouseup',
+        e: MouseEvent,
+    ): boolean => {
+        const { x, y } = nodusCanvas.camera.screenToWordl(e.offsetX, e.offsetY);
+        const hit = [...nodes].reverse().find(n => 
+            x >= n.x && x <= n.x + n.width &&
+            y >= n.y && y <= n.y + n.height
+        );
+
+        if(!hit || !hit.properties.pluginId) return false;
+        if(!nodusPluginManager.hasActiveInstance(hit.id)) return false;
+
+        const localX = ((x - hit.x) * 100) / hit.width;
+        const localY = ((y - hit.y) * 100) / hit.height;
+
+        if (event === 'mousemove') {
+            const now = performance.now();
+            if (now - lastMouseMoveDispatch < 33) return false;
+            lastMouseMoveDispatch = now;
+        }
+
+        nodusPluginManager.dispatchEvent(hit.id, event, localX, localY);
+        return true;
+    }
+
     const handleNodeDoubleClick = (e: MouseEvent) => {
         if (isViewer()) return;
         if(mouseOption() === 'move' || isPressedEspace()) return;
+
+        if (dispatchPluginEvent('dblclick', e)) return;
 
         const {x, y} = nodusCanvas.camera.screenToWordl(e.offsetX, e.offsetY);
         const hit = [...nodes].reverse().find(node =>
@@ -399,6 +431,9 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
     };
 
     const handleMouseDown = (e: MouseEvent) => {
+
+        dispatchPluginEvent('click', e);
+
         if (isViewer()) {
             if (mouseOption() === "move" || isPressedEspace()) setDraggedNodeId("root");
             return;
@@ -528,6 +563,8 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         mousePos = nodusCanvas.camera.screenToWordl(e.offsetX, e.offsetY);
         setExportedMousePos({x: mousePos.x, y: mousePos.y});
 
+        dispatchPluginEvent('mousemove', e);
+
         wsService.sendEvent({
             tipo: "mover_cursor",
             x: mousePos.x,
@@ -654,6 +691,9 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
     };
 
     const handleMouseUp = (e : MouseEvent) => {
+
+        dispatchPluginEvent('mouseup', e);
+
         if (isViewer()) {
             setDraggedNodeId(null);
             isSelecting = false;
@@ -810,6 +850,8 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
     const handleRightClickMouseDown = (e : MouseEvent) => {
         if (isViewer()) return;
 
+        if (dispatchPluginEvent('rightclick', e)) return;
+
         const {x, y} = nodusCanvas.camera.screenToWordl(e.offsetX, e.offsetY)
 
         const hit = [...nodes].reverse().find(n => 
@@ -962,8 +1004,6 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
 
                         canvas.restore();
                         drawNodeOpcionalText(CK, node);
-                    } else if (node.properties.pluginId && nodusPluginManager.hasHtmlRenderer(node.id)) {
-                        drawNodeOpcionalText(CK, node);
                     } else {
                         drawNodeText(CK, node, nodusCanvas.getFont());
                         drawNode(CK, node);
@@ -1010,8 +1050,6 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                         );
 
                         canvas.restore();
-                        drawNodeOpcionalText(CK, node);
-                    } else if (node.properties.pluginId && nodusPluginManager.hasHtmlRenderer(node.id)) {
                         drawNodeOpcionalText(CK, node);
                     } else {
                         drawNode(CK, node);
@@ -1079,11 +1117,22 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
     });;
 
     const appWindow = getCurrentWindow();
-    onMount(() => {
+    onMount(async () => {
 
-        nodusPluginManager.registerPluginDir('C:/Users/bello/Documents/Programacion/TypeScript/nodus/runner/examples/counter');
-        nodusPluginManager.registerPluginDir('C:/Users/bello/Documents/Programacion/TypeScript/nodus/runner/examples/image-plugin');
-        
+        console.log(appDataDir());
+
+        try {
+            const installed = await invoke<InstalledPlugin[]>('plugin_scan_installed');
+
+            for (const p of installed){
+                nodusPluginManager.registerPluginManifest(p.manifest, p.dir);
+            }
+
+            console.log(`[plugin] registered ${installed.length} plugins from disk`);
+        } catch (e) {
+            console.error('[plugin] scan failed:', e);
+        }
+
         initializeEditorKeyboardEvents();
 
         const handleViewerEscape = (event: KeyboardEvent) => {
@@ -1268,43 +1317,6 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         <div style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden", "pointer-events": "none" }}>
 
             { EDITOR_HEADER(handleShare) }
-
-            <For each={nodes.filter(n => n.properties.pluginId && nodusPluginManager.hasHtmlRenderer(n.id))}>
-                {node => {
-                    const screenPos = () => nodusCanvas.camera.wordlToScreen(node.x, node.y);
-                    const zoom = () => nodusCanvas.camera.zoom();
-                    let hostRef: HTMLDivElement | undefined;
-
-                    onMount(() => {
-                        if(!hostRef) return;
-
-                        const shadow = hostRef.attachShadow({mode: 'open'});
-
-                        const pluginRoot = document.createElement('div');
-                        pluginRoot.style.width = '100%';
-                        pluginRoot.style.height = '100%';
-                        shadow.appendChild(pluginRoot);
-
-                        nodusPluginManager.getNodeHTML(node.id, pluginRoot);
-                    });
-
-                    return (
-                        <div
-                            ref={hostRef}
-                            style={{
-                                position: "absolute",
-                                left: `${screenPos().x}px`,
-                                top: `${screenPos().y}px`,
-                                width: `${node.width * zoom()}px`,
-                                height: `${node.height * zoom()}px`,
-                                overflow: 'hidden',
-                                "pointer-events": "none",
-                                "z-index": 10
-                            }}
-                        />
-                    )
-                }}
-            </For>
 
             <Show when={!isViewer() && editingNodeDetails()}>
                 {details => {

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::State;
+use base64::Engine;
+use tauri::{Manager, State};
 use tokio::sync::oneshot;
 use tauri::Emitter;
 use tauri_plugin_shell::ShellExt;
@@ -8,6 +9,9 @@ use tauri_plugin_shell::ShellExt;
 use super::manager::{ActiveSidecar, PendingSpawn, SidecarManager};
 use super::framing::{read_message, write_json, write_pong, Incoming};
 use super::protocol::{HostToPlugin, PluginManifest, PluginToHost};
+
+const MAX_LINES_PER_SEC: u64 = 100;
+const MAX_LINE_LEN: usize = 4096;
 
 #[tauri::command]
 pub async fn plugin_spawn(
@@ -18,6 +22,21 @@ pub async fn plugin_spawn(
     plugin_dir: String,
     props: serde_json::Value
 ) -> Result<PluginManifest, String> {
+
+    let root = app.path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("plugins");
+
+    let canonical_root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+    let canonical_plugin = std::fs::canonicalize(&plugin_dir).map_err(|e| e.to_string())?;
+
+    if !canonical_plugin.starts_with(&canonical_root) {
+        return Err("plugin_dir outside plugins root".to_string());
+    }
+
+    crate::plugin::signature::verify_plugin(&canonical_plugin)?;
+
     let token = {
         let bytes: [u8; 32] = rand::random();
         hex::encode(bytes)
@@ -44,10 +63,35 @@ pub async fn plugin_spawn(
     // Drena stdout/stderr del sidecar para que no se bloquee el pipe
     tokio::spawn(async move {
         use tauri_plugin_shell::process::CommandEvent;
+        let mut window_start = std::time::Instant::now();
+        let mut line_count = 0u64;
+        let mut suppressed = 0u64;
+
         while let Some(ev) = rx_events.recv().await {
             match ev {
                 CommandEvent::Stdout(line) | CommandEvent::Stderr(line) => {
-                    println!("[sidecar] {}", String::from_utf8_lossy(&line));
+                    if window_start.elapsed() > Duration::from_secs(1) {
+                        if suppressed > 0 {
+                            eprintln!("[sidecar] ({} lines suppressed)", suppressed);
+                        }
+                        window_start = std::time::Instant::now();
+                        line_count = 0;
+                        suppressed = 0;
+                    }
+
+                    if line_count >= MAX_LINES_PER_SEC {
+                        suppressed += 1;
+                        continue;
+                    }
+                    line_count += 1;
+
+                    let text = String::from_utf8_lossy(&line);
+                    let truncated = if text.len() > MAX_LINE_LEN {
+                        format!("{}... [truncated, original {} bytes]", &text[..MAX_LINE_LEN], text.len())
+                    } else {
+                        text.to_string()
+                    };
+                    println!("[sidecar] {}", truncated);
                 }
                 CommandEvent::Terminated(payload) => {
                     eprintln!("[sidecar] terminated: {:?}", payload);
@@ -88,6 +132,8 @@ pub async fn plugin_spawn(
         read_loop(app_clone, sidecar_clone, read_half).await;
     });
 
+    super::manager::spawn_watchdog(sidecar.clone());
+
     // Envía init (props vacío por ahora; los props se inyectan vía propertyChange)
     let init = serde_json::to_value(&HostToPlugin::Init {
         props,
@@ -106,9 +152,9 @@ pub async fn plugin_spawn(
 pub async fn plugin_destroy(
     manager: State<'_, Arc<SidecarManager>>,
     node_id: String,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let sidecar = manager.active.lock().unwrap().remove(&node_id);
-    let Some(sidecar) = sidecar else { return Ok(()); };
+    let Some(sidecar) = sidecar else { return Ok(true); };
 
     // Envía destroy gracefully
     let destroy_msg = serde_json::json!({"type": "destroy"});
@@ -132,7 +178,7 @@ pub async fn plugin_destroy(
             let _ = child.kill();
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 #[tauri::command]
@@ -141,14 +187,15 @@ pub async fn plugin_property_change(
     node_id: String,
     name: String,
     value: serde_json::Value,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let sidecar = manager.active.lock().unwrap().get(&node_id).cloned();
     let Some(sidecar) = sidecar else { return Err("no active sidecar".into()) };
 
     let msg = serde_json::to_value(&HostToPlugin::PropertyChange { name, value })
         .unwrap();
     let mut writer = sidecar.writer.lock().await;
-    write_json(&mut *writer, &msg).await.map_err(|e| e.to_string())
+    write_json(&mut *writer, &msg).await.map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 #[tauri::command]
@@ -158,13 +205,14 @@ pub async fn plugin_event(
     event: String,
     x: f64,
     y: f64,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let sidecar = manager.active.lock().unwrap().get(&node_id).cloned();
     let Some(sidecar) = sidecar else { return Err("no active sidecar".into()) };
 
     let msg = serde_json::to_value(&HostToPlugin::Event { event, x, y }).unwrap();
     let mut writer = sidecar.writer.lock().await;
-    write_json(&mut *writer, &msg).await.map_err(|e| e.to_string())
+    write_json(&mut *writer, &msg).await.map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 const MAX_FRAME_DIM: u32 = 4096;
@@ -176,9 +224,9 @@ pub async fn plugin_render_frame(
     node_id: String,
     width: u32,
     height: u32,
-) -> Result<tauri::ipc::Response, String> {
+) -> Result<serde_json::Value, String> {
 
-    if(width == 0 || height == 0 || width > MAX_FRAME_DIM || height > MAX_FRAME_DIM) {
+    if width == 0 || height == 0 || width > MAX_FRAME_DIM || height > MAX_FRAME_DIM {
         return Err(format!("frame dims out of range: {width}x{height}"));
     }
     if (width as u64) * (height as u64) > MAX_FRAME_PIXELS {
@@ -210,7 +258,8 @@ pub async fn plugin_render_frame(
     out.extend_from_slice(&frame.height.to_be_bytes());
     out.extend_from_slice(&frame.data);
 
-    Ok(tauri::ipc::Response::new(out))
+    let encoded = base64::engine::general_purpose::STANDARD.encode(&out);
+    Ok(serde_json::json!({ "data": encoded }))
 }
 
 async fn read_loop(

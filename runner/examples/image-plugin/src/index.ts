@@ -93,7 +93,7 @@ export default function createImagePlugin() {
                     cachedH = 0;
                     nodeApi?.invalidateRender();
                 }
-            },
+            }
         },
         onDestroy() {
             destroyed = true;

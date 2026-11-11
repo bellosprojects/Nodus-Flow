@@ -1,5 +1,5 @@
 {
-  "id": "com.nodus.image-plugin",
+  "id": "image-plugin",
   "name": "Image Renderer",
   "version": "1.0.0",
   "apiVersion": "1",
@@ -12,6 +12,7 @@
   },
   "tags": ["images"],
   "permissions": ["network", "node"],
+  "allowedHosts": ["*"],
   "view": {
     "type": "form",
     "fields": [

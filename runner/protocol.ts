@@ -15,6 +15,7 @@ export interface PluginManifest {
     usageProperties: Record<string, string>;
     tags: string[];
     permissions: Permission[];
+    allowedHosts?: string[];
 }
 
 export type MouseEventType = "click" | "mousemove" | "dblclick" | "rightclick" | "mouseup";

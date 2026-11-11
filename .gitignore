@@ -3,5 +3,11 @@
 /node_modules/
 /src-tauri/bin
 *.exe
+*.pyc
+__pycache__/
+runner/examples/
+*.pub
+*.sec
+runner/sign-*
 
 NodusWorkspace.code-workspace

@@ -17,6 +17,7 @@ import { writeFile } from "@tauri-apps/plugin-fs";
 import { createSignal } from "solid-js";
 import { userData } from "../models/userStore";
 import { estimateTextLayout, renderTextToSvg } from "../utils/svgtextLayout";
+import { nodusPluginManager } from "../plugins/plugins";
 
 // Cache de pinturas reutilizables
 const paintCache = new Map<string, Paint>();
@@ -1051,8 +1052,24 @@ export const exportDiagramAsPng = async (_scale?: any) => {
     canvas.translate(-bounds.x, -bounds.y);
 
     nodes.filter(node => node.lock).forEach(node => {
-        drawNode(CK, node, canvas);
-        drawNodeText(CK, node, nodusCanvas.getFont(), canvas);
+        const pluginTexture = nodusPluginManager.getNodeRenderFrame(node.id, node.width, node.height);
+        if(pluginTexture !== null){
+            canvas.save();
+            const nodePath = getNodePath(CK, node);
+            canvas.clipPath(nodePath, CK.ClipOp.Intersect, true);
+            canvas.drawImageRect(
+                pluginTexture,
+                CK.XYWHRect(0, 0, pluginTexture.width(), pluginTexture.height()),
+                CK.XYWHRect(node.x, node.y, node.width, node.height),
+                nodusCanvas.standardPaint
+            );
+
+            canvas.restore();
+            drawNodeOpcionalText(CK, node, canvas);
+        } else {
+            drawNode(CK, node, canvas);
+            drawNodeText(CK, node, nodusCanvas.getFont(), canvas);
+        }
     });
 
     connections.forEach(conn => {
@@ -1064,10 +1081,26 @@ export const exportDiagramAsPng = async (_scale?: any) => {
     });
 
     nodes.filter(node => !node.lock).forEach(node => {
-        drawNode(CK, node, canvas);
-        drawNodeText(CK, node, nodusCanvas.getFont(), canvas);
-    });
+        const pluginTexture = nodusPluginManager.getNodeRenderFrame(node.id, node.width, node.height);
+        if(pluginTexture !== null){
+            canvas.save();
+            const nodePath = getNodePath(CK, node);
+            canvas.clipPath(nodePath, CK.ClipOp.Intersect, true);
+            canvas.drawImageRect(
+                pluginTexture,
+                CK.XYWHRect(0, 0, pluginTexture.width(), pluginTexture.height()),
+                CK.XYWHRect(node.x, node.y, node.width, node.height),
+                nodusCanvas.standardPaint
+            );
 
+            canvas.restore();
+            drawNodeOpcionalText(CK, node, canvas);
+        } else {
+            drawNode(CK, node, canvas);
+            drawNodeText(CK, node, nodusCanvas.getFont(), canvas);
+        }
+    });
+    
     sufrace.flush();
     const image = sufrace.makeImageSnapshot();
     const pngBytes = image.encodeToBytes();

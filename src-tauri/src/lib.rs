@@ -2,6 +2,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 mod ai_bridge;
 mod mcp_stdio;
 mod sidecar;
+mod plugin;
 
 use std::sync::Arc;
 use sidecar::SidecarManager;
@@ -152,7 +153,7 @@ pub fn run() {
             sidecar::commands::plugin_property_change,
             sidecar::commands::plugin_event,
             sidecar::commands::plugin_render_frame,
-            sidecar::commands::plugin_read_manifest,
+            plugin::commands::plugin_scan_installed
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

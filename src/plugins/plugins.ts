@@ -38,7 +38,13 @@ export interface PluginManifest {
     usageProperties: Record<string, string>;
     tags: string[];
     permissions: Permission[];
+    allowedHosts?: string[];
     view?: PluginsViewSpec;
+}
+
+export interface InstalledPlugin {
+    manifest: PluginManifest;
+    dir: string;
 }
 
 export interface PluginView {
@@ -120,16 +126,9 @@ class PluginManager {
         }).catch(e => console.error('[plugin] failed to listen to node_api:', e));
     }
 
-    async registerPluginDir(dir: string): Promise<PluginManifest | null> {
-        try {
-            const manifest = await invoke<PluginManifest>('plugin_read_manifest', { pluginDir: dir});
-            this.registered.set(manifest.id, { manifest, dir});
-            this.bumpVersion();
-            return manifest;
-        } catch (e) {
-            console.error(`[plugin] failed to register from ${dir}:`, e);
-            return null;
-        }
+    registerPluginManifest(manifest: PluginManifest, dir: string): void {
+        this.registered.set(manifest.id, { manifest, dir });
+        this.bumpVersion();
     }
 
     async initNodePlugin(
@@ -198,10 +197,10 @@ class PluginManager {
         if (!this.ck) return;
         this.pendingFrames.add(nodeId);
         try {
-            const buffer = await invoke<ArrayBuffer>('plugin_render_frame', { nodeId, width, height });
-            const bytes = new Uint8Array(buffer);
+            const result = await invoke<{ data: string }>('plugin_render_frame', { nodeId, width, height });
+            const bytes = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));
 
-            if (bytes.byteLength < 9) return; // sin frame
+            if (bytes.byteLength < 9) return;
 
             const format = bytes[0];
             const fw = new DataView(bytes.buffer).getUint32(1, false);
@@ -299,15 +298,6 @@ class PluginManager {
 
     hasActiveInstance(nodeId: string): boolean {
         return this.active.has(nodeId);
-    }
-
-    hasHtmlRenderer(_nodeId: string): boolean {
-        // Los plugins en sidecar siempre se pintan vía getNodeRenderFrame.
-        return false;
-    }
-
-    getNodeHTML(_nodeId: string, _container: HTMLElement): void {
-        // No-op.
     }
 
     getActiveInstancesIds(): string[] {
@@ -458,6 +448,11 @@ class PluginManager {
         const ids = Array.from(this.active.keys());
         if (ids.length === 0) return;
         await Promise.allSettled(ids.map(id => this.destroyNodePlugin(id)));
+    }
+
+    dispatchEvent(nodeId: string, event: string, x: number, y:number):void {
+        if(!this.active.has(nodeId)) return;
+        invoke('plugin_event', { nodeId, event, x, y }).catch(e => console.error(`[plugin] event ${event} failed for ${nodeId}:`, e));
     }
 }
 

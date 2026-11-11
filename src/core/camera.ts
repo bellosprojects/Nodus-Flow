@@ -196,7 +196,7 @@ export const createCameraStore = () => {
         const nodeX = x - node.x;
         const nodeY = y - node.y;
 
-        return {x: nodeX / node.width, y: nodeY / node.height};
+        return {x: (nodeX * 100.0) / node.width, y: (nodeY * 100.0) / node.height};
     }
 
     return {
