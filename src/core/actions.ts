@@ -44,13 +44,11 @@ import {
 import { updateCurrentProjectName, addCurrentProjectProperty, deleteCurrentProjectProperty } from "../models/userStore";
 import { wsService } from "./socket";
 import { generarUUID } from "../utils/math";
-import { nodusCanvas } from "./NodusCanvas";
+import { exportedMousePos } from "../views/Editor/Editor";
 
 let nodeClipboard: Node[] = [];
 let connectionClipboard: Connection[] = [];
 let pasteQueue: Promise<void> = Promise.resolve();
-const PASTE_CAMERA_SHIFT = 40;
-const PASTE_CAMERA_ANIMATION_DURATION = 240;
 
 const getSelectedNodeContent = () => {
     const targets = [...selectedNodes()];
@@ -492,20 +490,13 @@ export const actionPasteNodes = () => {
     const nodesToPaste = nodeClipboard.map(node => ({...node, properties: {...node.properties}}));
     const connectionsToPaste = connectionClipboard.map(connection => ({...connection, properties: {...connection.properties}}));
 
-    pasteQueue = pasteQueue.then(async () => {
-        const zoom = nodusCanvas.camera.zoom();
-        await nodusCanvas.camera.animateTo(
-            nodusCanvas.camera.offsetX() - PASTE_CAMERA_SHIFT,
-            nodusCanvas.camera.offsetY() - PASTE_CAMERA_SHIFT,
-            zoom,
-            PASTE_CAMERA_ANIMATION_DURATION
-        );
+    pasteQueue = pasteQueue.then(() => {
 
         const minX = Math.min(...nodesToPaste.map(node => node.x));
         const minY = Math.min(...nodesToPaste.map(node => node.y));
         const maxX = Math.max(...nodesToPaste.map(node => node.x + node.width));
         const maxY = Math.max(...nodesToPaste.map(node => node.y + node.height));
-        const center = nodusCanvas.camera.getWorldCenter();
+        const center = exportedMousePos();
 
         createNodeClones(
             nodesToPaste,
@@ -970,7 +961,7 @@ export const actionSetNodeProperty = (nodeId: string, propertyName: string, valu
     if (!node) return;
 
     const prevValue = node.properties ? node.properties[propertyName] : undefined;
-    addNodeProperty(nodeId, propertyName, value);
+    if (addNodeProperty(nodeId, propertyName, value) === false) return;
 
     pushAction({
         label: `Propiedad de nodo: ${propertyName}`,

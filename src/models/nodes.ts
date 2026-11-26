@@ -10,6 +10,7 @@ import { calculateDiagramBounds } from "../utils/path";
 import { wsService } from "../core/socket";
 import { invalidateParagraphCache } from "../core/renderer";
 import { nodusPluginManager } from "../plugins/plugins";
+import { dynamicsManager } from "../core/dynamics";
 
 export interface Node {
     id: string,
@@ -225,6 +226,10 @@ export const addRemoteNode = (
     }
 
     setNodes([...nodes, newNode]);
+
+    if(properties?.id) {
+        dynamicsManager.register(id, properties.id, text || "");
+    }
 }
 
 export const updateNodePosition = (id: string, dx: number, dy: number) => {
@@ -382,6 +387,8 @@ export const updateNodoTitle = (id: string, newTitle: string, send = true) => {
         "title", newTitle
     );
 
+    dynamicsManager.changedText(id, newTitle);
+
     if(send){
         wsService.sendEvent({
             tipo: 'cambiar_texto_nodo',
@@ -399,6 +406,8 @@ export const deleteNode = (id: string, send = true) => {
     setConnections(
         connections.filter(conn => conn.from != id && conn.to != id)
     );
+
+    dynamicsManager.deleteId(id);
 
     if(send){
         wsService.sendEvent({
@@ -508,15 +517,18 @@ export const changeNodeStyle = (id: string, newStyle: number, send = true) => {
 
 }
 
-export const jumpToNode = (node?: Node) => {
+export const jumpToNode = (node?: Node, selectNode = true) => {
 
     if(!node) return;
 
     const offset = nodusCanvas.camera.offsetToCenterPoint(node.x + node.width / 2, node.y + node.height / 2, 1);
     nodusCanvas.camera.animateTo(offset.offsetX, offset.offsetY, 1);
 
-    ocupar(node.id);
-    setSelectedConnectionId(null);
+    if(selectNode){
+        ocupar(node.id);
+        setSelectedConnectionId(null);
+    }
+    
     setIsCommandPaletteOpen(false);
 };
 
@@ -578,7 +590,14 @@ export const bulkToBack = () => {
     });
 }
 
-export const addNodeProperty = (id: string, propertyName: string, propertyValue: any, send = true) => {
+export const addNodeProperty = (id: string, propertyName: string, propertyValue: any, send = true) : boolean => {
+
+    if (propertyName === "id" && typeof propertyValue === "string" && propertyValue.length > 0) {
+        if(!dynamicsManager.canAssignId(propertyValue, id)) {
+            showToast(`ID "${propertyValue}" ya esta en uso`, ToastType.ERROR);
+            return false;
+        }
+    }
 
     setNodes(n => n.id === id, (n) => ({
         ...n,
@@ -589,6 +608,11 @@ export const addNodeProperty = (id: string, propertyName: string, propertyValue:
     }));
 
     invalidateParagraphCache();
+
+    if (propertyName === "id") {
+        const node = getNode(id);
+        dynamicsManager.register(id, propertyValue, node?.title || "");
+    }
 
     if(send){
         wsService.sendEvent({
@@ -601,6 +625,7 @@ export const addNodeProperty = (id: string, propertyName: string, propertyValue:
     }
 
     nodusPluginManager.updateNodeProperties(id, propertyName, propertyValue);
+    return true;
 }
 
 export const deleteNodeProperty = (id: string, propertyName: string, send = true) => {
@@ -615,6 +640,10 @@ export const deleteNodeProperty = (id: string, propertyName: string, send = true
     });
 
     invalidateParagraphCache();
+
+    if (propertyName === "id") {
+        dynamicsManager.deleteId(id);
+    }
 
     if(send){
         wsService.sendEvent({

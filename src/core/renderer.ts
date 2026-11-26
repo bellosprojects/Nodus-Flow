@@ -1,4 +1,4 @@
-import { Canvas, CanvasKit, FontMgr, Paint, Paragraph, Path } from "canvaskit-wasm";
+import { Canvas, CanvasKit, FontMgr, Paint, Paragraph, ParagraphStyle, Path, TextStyle } from "canvaskit-wasm";
 
 // Habilitar logs de diagnóstico para depuración de problemas con superficies/redimensionado
 const DIAG_LOGS = true;
@@ -9,7 +9,7 @@ import { obtenerColorTexto } from "../utils/color";
 import { GRID_SIZE } from "../utils/math";
 import { dataFlowResult, flowConecctions, selectionRect } from "../views/Editor/Editor";
 import { nodusCanvas } from "../core/NodusCanvas";
-import { Connection, connections, selectedConnectionId } from "../models/connections";
+import { Connection, connections, selectedConnectionId, setConnections } from "../models/connections";
 import { pings } from "../models/ping";
 import { removeToast, showToast, ToastType } from "../models/toast";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -18,11 +18,15 @@ import { createSignal } from "solid-js";
 import { userData } from "../models/userStore";
 import { estimateTextLayout, renderTextToSvg } from "../utils/svgtextLayout";
 import { nodusPluginManager } from "../plugins/plugins";
+import { appTheme } from "./themes";
+import { dynamicsManager } from "./dynamics";
 
 // Cache de pinturas reutilizables
 const paintCache = new Map<string, Paint>();
 const pathCache = new Map<string, Path>();
 const paragraphCache = new Map<string, Paragraph>();
+const styleCache = new Map<string, TextStyle>();
+interface ParagraphRun { text: string; style: TextStyle; }
 
 let cacheVersion = 0;
 
@@ -78,6 +82,70 @@ function getParagraph(CK: CanvasKit, text: string, style: any, fontMgr: FontMgr,
     return paragraph;
 }
 
+function getRichParagraph(
+    CK: CanvasKit,
+    runs: ParagraphRun[],
+    style: ParagraphStyle,
+    fontMgr: FontMgr,
+    key: string
+): Paragraph {
+    key = addCacheVersion(key);
+    let paragraph = paragraphCache.get(key);
+    if(!paragraph) {
+        const builder = CK.ParagraphBuilder.Make(style, fontMgr);
+        for (const r of runs) {
+            if(!r.text) continue;
+            builder.pushStyle(r.style);
+            builder.addText(r.text);
+            builder.pop();
+        }
+        paragraph = builder.build();
+        builder.delete();
+        paragraphCache.set(key, paragraph);
+    }
+    return paragraph;
+}
+
+function getTextStyle(
+    CK: CanvasKit,
+    o: {
+        color: string;
+        fontSize: number;
+        bold: boolean;
+        italic: boolean;
+        underline: boolean;
+        strike: boolean;
+        code: boolean;
+        dashed: boolean
+    }
+) : TextStyle {
+    const key = `${o.color}|${o.fontSize}|${o.bold}|${o.italic}|${o.underline}|${o.strike}|${o.code}|${o.dashed}`;
+
+    let s = styleCache.get(key);
+
+    if (!s){
+        s = new CK.TextStyle({
+            color: CK.parseColorString(o.color),
+            fontSize: o.fontSize,
+            fontFamilies: o.code ? ["JetBrains Mono"] : ["Inter 28pt Medium"],
+            fontStyle: {
+                weight: o.bold ? CK.FontWeight.Bold : CK.FontWeight.Normal,
+                slant: o.italic ? CK.FontSlant.Italic : CK.FontSlant.Upright,
+            },
+            decoration: o.underline ? CK.UnderlineDecoration
+                    : o.strike   ? CK.LineThroughDecoration
+                    : CK.NoDecoration,
+            decorationColor: CK.parseColorString(o.color),
+            decorationThickness: o.underline ? 2 : 1,
+            decorationStyle: o.dashed ? CK.DecorationStyle.Dashed : CK.DecorationStyle.Solid,
+            heightMultiplier: o.code ? 1.6 : 1.12
+        });
+        styleCache.set(key, s);
+    }
+
+    return s;
+}
+
 // Limpiar caché cuando cambia el zoom (para textos que dependen del tamaño)
 export function invalidateParagraphCache() {
     
@@ -86,6 +154,8 @@ export function invalidateParagraphCache() {
     });
 
     paragraphCache.clear();
+
+    styleCache.clear();
 
 }
 
@@ -104,6 +174,8 @@ export function invalidateAllResources() {
     });
 
     pathCache.clear();
+
+    styleCache.clear();
 }
 
 export const drawNodeOpcionalText = (CK: CanvasKit, node: Node, exportCanvas?: Canvas) => {
@@ -194,7 +266,6 @@ export const getNodePath = (CK: CanvasKit, node: Node): Path => {
 
     switch(node.style) {
         case 2:
-            // Para óvalos/círculos en Skia, a veces es más cómodo agregarlo como óvalo al path
             path.addOval(rectBounds);
             break;
         case 3:
@@ -395,7 +466,7 @@ export const drawNode = (CK: CanvasKit, node: Node, exportCanvas? : Canvas) => {
             }
 
             const textStyle = new CK.TextStyle({
-                color: CK.Color(200,200,200),
+                color: CK.parseColorString(appTheme().text),
                 fontSize: 14,
                 fontFamilies: ['Inter 28pt Mudium']        
             });
@@ -451,7 +522,7 @@ export const drawNodeGrid = (CK: CanvasKit, node: Node) => {
         p.setStyle(CK.PaintStyle.Stroke);
         p.setStrokeWidth(1 / nodusCanvas.camera.zoom());
         p.setAntiAlias(true);
-        p.setColor(CK.Color(155,155,255,0.3));
+        p.setColor(CK.parseColorString(appTheme().neutro));
     });
 
     const startX = -nodusCanvas.camera.offsetX() / nodusCanvas.camera.zoom();
@@ -482,7 +553,7 @@ export const drawSnapGuides = (
         p.setStyle(CK.PaintStyle.Stroke);
         p.setStrokeWidth(1 / zoom);
         p.setAntiAlias(true);
-        p.setColor(CK.Color(56, 189, 248, 0.9));
+        p.setColor(CK.parseColorString(appTheme().textAcent));
     });
 
     const verticalPositions = new Set<number>();
@@ -506,7 +577,7 @@ export const drawSnapGuides = (
     const anchorPaint = getPaint(CK, "snap_alignment_anchors", p => {
         p.setStyle(CK.PaintStyle.Fill);
         p.setAntiAlias(true);
-        p.setColor(CK.Color(56, 189, 248, 0.95));
+        p.setColor(CK.parseColorString(appTheme().textAcent));
     });
     anchorPositions.forEach(point => canvas.drawCircle(point.x, point.y, 3 / zoom, anchorPaint));
 };
@@ -552,7 +623,7 @@ export const drawResizingBox = (CK: CanvasKit, nodes: Node[]) => {
         p.setStrokeWidth(1 / nodusCanvas.camera.zoom());
         p.setAntiAlias(true);
     });
-    paint.setColor(CK.Color(64, 150, 255));
+    paint.setColor(CK.parseColorString(appTheme().resizeNet));
     canvas.drawRect(rect, paint);
     
     const newDots: {x:number, y:number, direction: ANCHOR_POINT}[] = [];
@@ -566,8 +637,8 @@ export const drawResizingBox = (CK: CanvasKit, nodes: Node[]) => {
     });
     
     anchorPoints.forEach(point => {
-        fillPaint.setColor(CK.Color(240,240,240));
-        strokePaint.setColor(CK.Color(7,5,5));
+        fillPaint.setColor(CK.parseColorString(appTheme().dots));
+        strokePaint.setColor(CK.parseColorString(appTheme().dotsBorder));
         
         const absolutePointPosition = {
             x: bounds.x - MARGIN_BOX + (bounds.width + MARGIN_BOX * 2) * point.x,
@@ -591,6 +662,80 @@ export const drawResizingBox = (CK: CanvasKit, nodes: Node[]) => {
     setResizingDots(newDots);
 };
 
+export function connectionHitTest(
+    conn: Connection,
+    x: number,
+    y: number,
+    tolerancePx: number = 6
+): boolean {
+    const CK = nodusCanvas.getCK();
+
+    if(!CK) return false;
+
+    const fromNode = getNode(conn.from);
+    const toNode = getNode(conn.to);
+
+    if(!fromNode || !toNode) return false;
+
+    const tolerance = tolerancePx / nodusCanvas.camera.zoom();
+
+    const path = NodeToNode(CK, fromNode, toNode, conn);
+    try {
+        return rasterHitTest(CK, path, x, y, tolerance);
+    } finally {
+        path.delete();
+    }
+}
+
+function rasterHitTest(
+    CK: CanvasKit,
+    path: Path,
+    x: number,
+    y: number,
+    tolerance: number
+): boolean {
+    const pad  = Math.ceil(tolerance) + 2;
+    const size = pad * 2;
+
+    const surface = CK.MakeSurface(size, size);
+    if (!surface) return false;
+
+    try {
+        const canvas = surface.getCanvas();
+        canvas.clear(CK.TRANSPARENT);
+        canvas.translate(pad - x, pad - y);
+
+        const paint = new CK.Paint();
+        paint.setAntiAlias(true);
+        paint.setStyle(CK.PaintStyle.Stroke);
+        paint.setStrokeWidth(tolerance * 2);
+        paint.setColor(CK.WHITE);
+        canvas.drawPath(path, paint);
+        paint.delete();
+
+        surface.flush();
+        const image = surface.makeImageSnapshot();
+        const pixels = image.readPixels(0, 0, {
+            width: size,
+            height: size,
+            colorType: CK.ColorType.RGBA_8888,
+            alphaType: CK.AlphaType.Unpremul,
+            colorSpace: CK.ColorSpace.SRGB,
+        });
+
+        let hit = false;
+        if (pixels && pixels.length >= size * size * 4) {
+            const centerIdx = (pad * size + pad) * 4;
+            hit = pixels[centerIdx + 3] > 0;
+        }
+
+        image.delete();
+        return hit;
+    } finally {
+        surface.delete();
+    }
+}
+
 export const drawConnection = (CK: CanvasKit, fromNode: Node, toNode: Node, conn: Connection, exportCanvas?: Canvas) => {
 
     if(!nodusCanvas.canDraw() && !exportCanvas) return;
@@ -602,13 +747,13 @@ export const drawConnection = (CK: CanvasKit, fromNode: Node, toNode: Node, conn
         p.setAntiAlias(true);
         p.setDither(true);
     });
-    linePaint.setColor(CK.Color(255,255,255)); 
+    linePaint.setColor(CK.parseColorString(appTheme().tempConnection)); 
     
     const fromColor = CK.Color(HexToColor(fromNode.color)[0], HexToColor(fromNode.color)[1], HexToColor(fromNode.color)[2]);
     const toColor = CK.Color(HexToColor(toNode.color)[0], HexToColor(toNode.color)[1], HexToColor(toNode.color)[2]);
 
     const path = NodeToNode(CK, fromNode, toNode, conn);
-
+    
     const shader = CK.Shader.MakeLinearGradient(
             [fromNode.x + fromNode.width / 2, fromNode.y + fromNode.height / 2],
             [toNode.x + toNode.width / 2, toNode.y + toNode.height / 2],
@@ -617,42 +762,35 @@ export const drawConnection = (CK: CanvasKit, fromNode: Node, toNode: Node, conn
             CK.TileMode.Clamp
         );
 
-    if(selectedConnectionId() !== conn.id || exportCanvas){
-        if(conn.properties.dashed){
-            path.dash(10, 5, conn.properties.noFlow ? 0 : - flowConecctions * 15);
-        }
-
-        if(conn.properties.color){
-            linePaint.setColor(CK.parseColorString(conn.properties.color));
-        } else {
-            linePaint.setShader(shader);
-        }
-
-        linePaint.setStrokeWidth(conn.properties.thickness || 4);
-        const blurMask = CK.MaskFilter.MakeBlur(CK.BlurStyle.Normal, 4, false);
-        linePaint.setMaskFilter(blurMask);
-        canvas.drawPath(path, linePaint);
-        linePaint.setStrokeWidth(1);
-        linePaint.setMaskFilter(null);
-        canvas.drawPath(path, linePaint);
-        blurMask.delete();
-    } else {
-        linePaint.setStrokeWidth(5);
+    // Mostrar que esta seleccionada
+    if(selectedConnectionId() === conn.id && !exportCanvas){
+        linePaint.setStrokeWidth((conn.properties.thickness || 3));
         const blurMask = CK.MaskFilter.MakeBlur(CK.BlurStyle.Normal, 5, false);
         linePaint.setMaskFilter(blurMask);
         canvas.drawPath(path, linePaint);
-        linePaint.setStrokeWidth(4);
-        linePaint.setShader(shader);
-        linePaint.setMaskFilter(null);
-        canvas.drawPath(path, linePaint);
         blurMask.delete();
+    } 
+
+    if(conn.properties.dashed){
+        path.dash(10, 5, conn.properties.noFlow ? 0 : - flowConecctions * 15);
     }
+
+    if(conn.properties.color){
+        linePaint.setColor(CK.parseColorString(conn.properties.color));
+    } else {
+        linePaint.setShader(shader);
+    }
+    
+    linePaint.setMaskFilter(null);
+    linePaint.setStrokeWidth(conn.properties.thickness || 3);
+    canvas.drawPath(path, linePaint);
 
     linePaint.setShader(null);
 
+    // Dibujar texto
     if(conn.properties.label){
         const textStyle = new CK.TextStyle({
-            color: CK.parseColorString(conn.properties.labelColor || "#ffffff"),
+            color: CK.parseColorString(conn.properties.labelColor || appTheme().text),
             fontSize: conn.properties.fontSize || 14,
             fontFamilies: ['Inter 28pt Mudium']
         });
@@ -661,7 +799,7 @@ export const drawConnection = (CK: CanvasKit, fromNode: Node, toNode: Node, conn
             textAlign: CK.TextAlign.Center,
         });
         const textParagraph = getParagraph(CK, conn.properties.label, textParagraphStyle, nodusCanvas.getFont()!, `text_conn_${conn.id}_${conn.properties.label}`);
-
+        
         const fromCenter = {
             x: fromNode.x + fromNode.width / 2,
             y: fromNode.y + fromNode.height / 2
@@ -681,12 +819,164 @@ export const drawConnection = (CK: CanvasKit, fromNode: Node, toNode: Node, conn
         canvas.translate(midPoint.x, midPoint.y);
         canvas.drawParagraph(textParagraph, -textParagraph.getMaxWidth() / 2, -textParagraph.getHeight() / 2 - (conn.properties.labelPosition || 5));
         canvas.restore();
-
+        
     }
+    
+    const existingPathVisual = conn.path;
+    if(existingPathVisual && !existingPathVisual.isDeleted()) {
+        existingPathVisual.delete();
+    }
+
+    setConnections(c => c.id === conn.id, "path", path.copy());
 
     path.delete();
     shader.delete();
 };
+
+type InlineStyleKey = "bold" | "italic"  | "bolditalic" | "underline" | "strike" | "code";
+
+interface TextRun {
+    text: string;
+    bolditalic?: boolean;
+    bold?: boolean;
+    italic?: boolean;
+    underline?: boolean;
+    strike?: boolean;
+    code?: boolean;
+    link?: string;
+}
+
+const MARKERS: Array<[string, InlineStyleKey]> = [
+    ["***", "bolditalic"], ["___", "bolditalic"],
+    ["**", "bold"], ["__", "bold"],
+    ["~~", "strike"],
+    ["*", "italic"], ["_", "italic"],
+    ["`", "code"]
+];
+
+interface InlineToken {
+    kind: "text" | "open" | "close";
+    text?: string;
+    style?: InlineStyleKey;
+    url?: string;
+}
+
+function tokenizeInline(text: string): InlineToken[] {
+    const tokens: InlineToken[] = [];
+    let i = 0;
+    let buf = "";
+    const flush = () => { if (buf) { tokens.push({ kind: "text", text: buf }); buf = ""; } };
+
+    while (i < text.length) {
+        // Links: [texto](url)
+        if (text[i] === "[") {
+            const cb = text.indexOf("]", i + 1);
+            if (cb !== -1 && text[cb + 1] === "(") {
+                const cp = text.indexOf(")", cb + 2);
+                if (cp !== -1) {
+                    flush();
+                    tokens.push({
+                        kind: "text",
+                        text: text.substring(i + 1, cb),
+                        url: text.substring(cb + 2, cp),
+                    });
+                    i = cp + 1;
+                    continue;
+                }
+            }
+        }
+
+        let matched = false;
+        for (const [marker, style] of MARKERS) {
+            if (!text.startsWith(marker, i)) continue;
+
+            const closeIdx = text.indexOf(marker, i + marker.length);
+            if (closeIdx !== -1 && closeIdx > i + marker.length) {
+                flush();
+                tokens.push({ kind: "open", style });
+                tokens.push(...tokenizeInline(text.substring(i + marker.length, closeIdx)));
+                tokens.push({ kind: "close", style });
+                i = closeIdx + marker.length;
+            } else {
+                // Delimitador sin cierre: literal
+                buf += marker;
+                i += marker.length;
+            }
+            matched = true;
+            break;
+        }
+        if (!matched) { buf += text[i]; i++; }
+    }
+    flush();
+    return tokens;
+}
+
+export function parseInline(text: string): TextRun[] {
+    const runs: TextRun[] = [];
+    const stack: InlineStyleKey[] = [];
+
+    for (const t of tokenizeInline(text)) {
+        if (t.kind === "open" && t.style) {
+            stack.push(t.style);
+        } else if (t.kind === "close" && t.style) {
+            const idx = stack.lastIndexOf(t.style);
+            if (idx !== -1) stack.splice(idx, 1);
+        } else if (t.kind === "text" && t.text) {
+            const run : TextRun = { text: t.text, link: t.url };
+            for (const s of stack) (run as any)[s] = true;
+            runs.push(run);
+        }
+    }
+    return runs;
+}
+
+type BlockType = "H1" | "H2" | "H3" | "normal";
+type BlockAlign = "Left" | "Right" | "Center" | "Justify";
+interface TextSection{
+    type: BlockType;
+    align: BlockAlign;
+    runs: TextRun[];
+}
+
+const BLOCK_RE = /^(\s*)(?:(\|<>|\|>|\|<|\|-)\s*)?(#{1,3}\s+)?(.*)$/;
+const HEADER_TYPE: Record<number, BlockType> = { 1: "H1", 2: "H2", 3: "H3"};
+
+const ALIGN_MAP: Record<string, BlockAlign> = {
+    "|>": "Right",
+    "|<": "Left",
+    "|<>": "Justify",
+    "|-": "Center",
+};
+
+export function parseSections (text: string) : TextSection[] {
+    return text.split("\n").map(line => {
+        const m = BLOCK_RE.exec(line);
+        if(!m) return { type: "normal", align: "Center", runs: []};
+
+        const align: BlockAlign = m[2] ? ALIGN_MAP[m[2]] ?? "Center" : "Center";
+        const type : BlockType = m[3] ? HEADER_TYPE[m[3].trim().length] ?? "normal" : "normal";
+
+        return {
+            type,
+            align,
+            runs: parseInline((m[1] ?? "") + (m[4] ?? ""))
+        };
+    });
+}
+
+const HEADER_DELTA: Record<BlockType, number> = { H1: 10, H2: 5, H3: 2, normal: 0};
+
+const toCKAlign = (CK: CanvasKit, align: BlockAlign) => {
+    switch (align) {
+        case "Left": return CK.TextAlign.Left;
+        case "Right": return CK.TextAlign.Right;
+        case "Justify": return CK.TextAlign.Justify;
+        case "Center":
+        default: return CK.TextAlign.Center;
+    }
+};
+
+type RunMeta = { start: number; end: number; isCode: boolean };
 
 export const drawNodeText = (CK: CanvasKit, node: Node, fontMgr: FontMgr | null, exportCanvas?: Canvas) => {
 
@@ -694,30 +984,159 @@ export const drawNodeText = (CK: CanvasKit, node: Node, fontMgr: FontMgr | null,
     if(!fontMgr) return;
     const canvas = exportCanvas || nodusCanvas.getCanvas();
 
-    const color = obtenerColorTexto(node.color);
-    const haveUnderline = node.properties.underline || false;
-    const isDashedUnderline = node.properties.dashedUnderline || false;
+    const baseColor = obtenerColorTexto(node.color);
+    const baseSize = Number(node.properties.fontSize || "15");
+    const haveUnderline = !!node.properties.underline;
+    const dashedUnder = !!node.properties.dashedUnderline;
 
-    const textStyle = new CK.TextStyle({
-        color: CK.parseColorString(color),
-        fontSize: node.properties.fontSize || 15,
-        fontFamilies: ['Inter 28pt Mudium'],
-        decoration: haveUnderline ? CK.UnderlineDecoration : CK.NoDecoration,
-        decorationColor: CK.parseColorString(color),
-        decorationThickness: haveUnderline? 2 : 1,
-        decorationStyle: isDashedUnderline ? CK.DecorationStyle.Dashed : CK.DecorationStyle.Solid
+    const sections = parseSections(node.title || "");
+    const built: Array<{ p: Paragraph; runMeta: RunMeta[] }> = [];
+
+    for (const sect of sections) {
+        const fontSize = baseSize + HEADER_DELTA[sect.type];
+
+        const resolvedTexts = sect.runs.map(r => {
+            if (!r.code) return r.text;
+            try { return dynamicsManager.getValue(r.text); }
+            catch (e) { console.warn(`[renderer] no se pudo resolver "${r.text}"`, e); return r.text; }
+        });
+
+        const signature = [
+            "title", node.id, sect.type, sect.align, fontSize, baseColor,
+            haveUnderline, dashedUnder, node.width,
+            sect.runs.map((r, i) =>
+                `${resolvedTexts[i]}:${+!!r.bolditalic}${+!!r.bold}${+!!r.italic}${+!!r.underline}${+!!r.strike}${+!!r.code}`
+            ).join("|"),
+        ].join("__");
+
+        const paragraphStyle = new CK.ParagraphStyle({
+            textStyle: getTextStyle(CK, {
+                color: baseColor, fontSize,
+                bold: false, italic: false, underline: haveUnderline,
+                strike: false, code: false, dashed: dashedUnder
+            }),
+            textAlign: toCKAlign(CK, sect.align),
+        });
+
+        // ── runs + runMeta en paralelo ─────────────────────────────
+        const runs: ParagraphRun[] = [];
+        const runMeta: RunMeta[] = [];
+        let paraOffset = 0;
+
+        const pushRun = (text: string, style: TextStyle, isCode: boolean) => {
+            if (!text) return;
+            runs.push({ text, style });
+            runMeta.push({ start: paraOffset, end: paraOffset + text.length, isCode });
+            paraOffset += text.length;
+        };
+
+        for (let i = 0; i < sect.runs.length; i++) {
+            const r = sect.runs[i];
+            const resolved = resolvedTexts[i];
+
+            if (r.code) {
+                const normalStyle = getTextStyle(CK, {
+                    color: baseColor, fontSize,
+                    bold: !!r.bold || !!r.bolditalic,
+                    italic: !!r.italic || !!r.bolditalic,
+                    underline: haveUnderline || !!r.underline,
+                    strike: !!r.strike,
+                    code: false,
+                    dashed: dashedUnder
+                });
+                const codeStyle = getTextStyle(CK, {
+                    color: appTheme().text, fontSize,
+                    bold: !!r.bold || !!r.bolditalic,
+                    italic: !!r.italic || !!r.bolditalic,
+                    underline: haveUnderline || !!r.underline,
+                    strike: !!r.strike,
+                    code: true,
+                    dashed: dashedUnder
+                });
+
+                pushRun("\u2009", normalStyle, false);   // spacer izquierdo
+                pushRun(resolved,  codeStyle,  true);    // ← el código REAL
+                pushRun("\u2009", normalStyle, false);   // spacer derecho
+            } else {
+                const normalStyle = getTextStyle(CK, {
+                    color: baseColor, fontSize,
+                    bold: !!r.bold || !!r.bolditalic,
+                    italic: !!r.italic || !!r.bolditalic,
+                    underline: haveUnderline || !!r.underline,
+                    strike: !!r.strike,
+                    code: false,
+                    dashed: dashedUnder
+                });
+                pushRun(resolved, normalStyle, false);
+            }
+        }
+
+        const paragraph = getRichParagraph(CK, runs, paragraphStyle, fontMgr, signature);
+
+        const desiredWidth = node.width - 40;
+        if (paragraph.getMaxWidth() !== desiredWidth) {
+            paragraph.layout(desiredWidth);
+        }
+
+        built.push({ p: paragraph, runMeta });
+    }
+
+    const totalHeight = built.reduce((sum, { p }) => sum + p.getHeight(), 0);
+    const startY = node.y + (node.height - totalHeight) / 2;
+
+    const PAD_H  = 2;  
+    const PAD_V  = 1;
+    const RADIUS = 3; 
+
+    const codeBgPaint = new CK.Paint();
+    codeBgPaint.setStyle(CK.PaintStyle.Fill);
+    codeBgPaint.setAntiAlias(true);
+
+    const userCodeBg = appTheme().consolePanel;
+    codeBgPaint.setColor(CK.parseColorString(userCodeBg)); 
+
+    const readRect = (r: any) => ({
+        left:   r.fLeft   ?? r[0],
+        top:    r.fTop    ?? r[1],
+        right:  r.fRight  ?? r[2],
+        bottom: r.fBottom ?? r[3],
     });
 
-    const paragraphStyle = new CK.ParagraphStyle({
-        textStyle: textStyle,
-        textAlign: CK.TextAlign.Center,
-    });
+    let y = startY;
+    for (const { p, runMeta } of built) {
 
-    const paragraph = getParagraph(CK, node.title || "", paragraphStyle, fontMgr, `title_node_${node.id}_${node.title}`);
+        const codeRanges = runMeta.filter(m => m.isCode && m.end > m.start);
 
-    paragraph.layout(node.width - 20);
-    canvas.drawParagraph(paragraph, node.x + 10, node.y + (node.height / 2) - paragraph.getHeight() / 2);
+        for (const range of codeRanges) {
+            try {
+                const boxes = p.getRectsForRange(
+                    range.start,
+                    range.end,
+                    CK.RectHeightStyle.Tight,
+                    CK.RectWidthStyle.Tight
+                );
+                for (const box of boxes) {
+                    const r = readRect(box.rect);
+                    const rrect = CK.RRectXY(
+                        CK.LTRBRect(
+                            node.x + 20 + r.left  - PAD_H,
+                            y              + r.top    - PAD_V,
+                            node.x + 20 + r.right + PAD_H,
+                            y              + r.bottom + PAD_V
+                        ),
+                        RADIUS,
+                        RADIUS
+                    );
+                    canvas.drawRRect(rrect, codeBgPaint);
+                }
+            } catch (err) {
+                console.warn("[renderer] getRectsForRange failed", err);
+            }
+        }
 
+        canvas.drawParagraph(p, node.x + 20, y);
+        y += p.getHeight();
+    }
 };
 
 export const drawElasticLine = (CK: CanvasKit, fromNode: Node, mousePos: any, startPoint?: {x:number,y:number}, exportCanvas?: Canvas) => {
@@ -740,7 +1159,7 @@ export const drawElasticLine = (CK: CanvasKit, fromNode: Node, mousePos: any, st
         p.setStrokeWidth(2);
         p.setAntiAlias(true);
     });
-    linePaint.setColor(CK.Color(51, 156, 255, 0.5));
+    linePaint.setColor(CK.parseColorString(appTheme().tempConnection));
     canvas.drawPath(p, linePaint);
 };
 
@@ -903,16 +1322,13 @@ export const drawFloatingDataFlow = () => {
 
   const font = new ck.Font(null, fontSize);
 
-  // 2. Medición exacta en CanvasKit JS (Glyphs + FontMetrics)
   const glyphs = font.getGlyphIDs(result);
   const widths = font.getGlyphWidths(glyphs); // Devuelve Float32Array con el ancho de cada carácter
   const textWidth = widths.reduce((acc: number, w: number) => acc + w, 0);
 
   const metrics = font.getMetrics(); 
-  // metrics.ascent es negativo (ej: -10) y metrics.descent es positivo (ej: +3)
   const textHeight = metrics.descent - metrics.ascent;
 
-  // 3. Dimensiones de la píldora flotante
   const pillWidth = Math.max(textWidth + paddingX * 2, 40);
   const pillHeight = textHeight + paddingY * 2;
 
@@ -929,25 +1345,25 @@ export const drawFloatingDataFlow = () => {
 
   // 4. Pinturas (Paints)
   const shadowPaint = new ck.Paint();
-  shadowPaint.setColor(ck.parseColorString('#38BDF8')); // Cyan
+  shadowPaint.setColor(ck.parseColorString(appTheme().textAcent)); 
   shadowPaint.setAlphaf(0.35);
   shadowPaint.setMaskFilter(
     ck.MaskFilter.MakeBlur(ck.BlurStyle.Normal, 6, true)
   );
 
   const bgPaint = new ck.Paint();
-  bgPaint.setColor(ck.parseColorString('#0F172A')); // Fondo muy oscuro
+  bgPaint.setColor(ck.parseColorString(appTheme().background));
   bgPaint.setStyle(ck.PaintStyle.Fill);
   bgPaint.setAntiAlias(true);
 
   const borderPaint = new ck.Paint();
-  borderPaint.setColor(ck.parseColorString('#38BDF8'));
+  borderPaint.setColor(ck.parseColorString(appTheme().textAcent));
   borderPaint.setStyle(ck.PaintStyle.Stroke);
   borderPaint.setStrokeWidth(1.5);
   borderPaint.setAntiAlias(true);
 
   const textPaint = new ck.Paint();
-  textPaint.setColor(ck.parseColorString('#FFFFFF'));
+  textPaint.setColor(ck.parseColorString(appTheme().text));
   textPaint.setAntiAlias(true);
 
   // 5. Renderizado en capas
@@ -979,7 +1395,7 @@ export const drawSelectionRect = () => {
     const rect = CK.RRectXY(CK.LTRBRect(selectionRect.x0, selectionRect.y0, selectionRect.x1, selectionRect.y1), 0, 0);
 
     const fillPaint = getPaint(CK, "selection_fill", (p) => p.setAntiAlias(true));
-    fillPaint.setColor(CK.Color(64,150,255, 0.3));
+    fillPaint.setColor(CK.parseColorString(appTheme().selectionRect));
     canvas.drawRRect(rect, fillPaint);
 
     const strokePaint = getPaint(CK, "selection_stroke", (p) => {
@@ -987,11 +1403,11 @@ export const drawSelectionRect = () => {
         p.setStrokeWidth(1);
         p.setAntiAlias(true);
     });
-    strokePaint.setColor(CK.Color(64,150,255,0.8));
+    strokePaint.setColor(CK.parseColorString(appTheme().selectionBorder));
     canvas.drawRRect(rect, strokePaint);
 };
 
-export const drawConnectionPoint = (CK: CanvasKit, point: {x: number, y: number}, color: string = "#ffffff", exportCanvas?: Canvas) => {
+export const drawConnectionPoint = (CK: CanvasKit, point: {x: number, y: number}, color: string = appTheme().dots, exportCanvas?: Canvas) => {
 
     if(!nodusCanvas.canDraw() && !exportCanvas) return;
 
@@ -1005,7 +1421,7 @@ export const drawConnectionPoint = (CK: CanvasKit, point: {x: number, y: number}
         p.setStyle(CK.PaintStyle.Stroke);
         p.setStrokeWidth(1 / nodusCanvas.camera.zoom());
     });
-    strokePaint.setColor(CK.parseColorString("#000000"));
+    strokePaint.setColor(CK.parseColorString(appTheme().dotsBorder));
     canvas.drawCircle(point.x, point.y, 5 / nodusCanvas.camera.zoom(), strokePaint);
 };
 
@@ -1139,7 +1555,7 @@ export const exportDiagramAsSVG = async () => {
         const margin = 50;
         const width = bounds.width + margin*2;
         const height = bounds.height + margin*2;
-        const bgColor = (userData.currentProjectProperties as any)?.backgroundColor || '#021830';
+        const bgColor = (userData.currentProjectProperties as any)?.backgroundColor || appTheme().background;
 
         let svg = `<svg xmlns="http://www.w3.org/2000/svg" 
             viewBox="0 0 ${width} ${height}" 
@@ -1199,7 +1615,7 @@ export const exportDiagramAsSVG = async () => {
                 const { start, end } = pathData;
                 const cx = (start.x + end.x) / 2 + margin;
                 const cy = (start.y + end.y) / 2 + margin;
-                const labelColor = conn.properties?.labelColor || '#ffffff';
+                const labelColor = conn.properties?.labelColor || appTheme().text;
                 const fontSize = conn.properties?.fontSize || 14;
                 const labelPosition = conn.properties?.labelPosition || 5;
                 

@@ -340,7 +340,7 @@ const AdvancedPropertiesAdder = (props: {nodeId: string}) => {
         "doubleBorder",
         "dashedBorder", 
         "borderWidth",
-        "code",
+        "id",
         "dashedUnderline",
         "disjointMembership",
         "overlappingMembership",

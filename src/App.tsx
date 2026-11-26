@@ -19,6 +19,9 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { login, logout, signup } from "./models/authStore";
 import type { LicenseCommandController } from "./components/LicenseGuard";
 import { ToastContainer } from "./views/components/ToastContainer";
+import { invoke } from "@tauri-apps/api/core";
+import { InstalledPlugin, nodusPluginManager } from "./plugins/plugins";
+import { loadTheme } from "./core/themes";
 
 const startView : 'lobby' | 'editor' = 'lobby';
 type MainView = 'lobby' | 'editor';
@@ -39,6 +42,19 @@ function NodusFlowApp(props: {
     let canvasRef : HTMLCanvasElement | undefined;
 
     onMount(async () => {
+
+        try {
+            const installed = await invoke<InstalledPlugin[]>('plugin_scan_installed');
+
+            for (const p of installed){
+                nodusPluginManager.registerPluginManifest(p.manifest, p.dir);
+            }
+
+            console.log(`[plugin] registered ${installed.length} plugins from disk`);
+        } catch (e) {
+            console.error('[plugin] scan failed:', e);
+        }
+
         if(canvasRef){
 
             await nodusCanvas.init(canvasRef);
@@ -164,6 +180,7 @@ function App() {
     };
 
     onMount(() => {
+        loadTheme();
         initializeGlobalKeyboardEvents();
         document.addEventListener("contextmenu", handleContextMenu, true);
     });

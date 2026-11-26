@@ -28,8 +28,8 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    border: 2px solid rgba(10, 14, 26, 0.8);
-    color: white;
+    border: 2px solid var(--color-border);
+    color: var(--color-text);
     cursor: help;
     margin-left: -4px;
     transition: transform 0.15s;
@@ -49,8 +49,8 @@
     max-width: 400px;
     display: flex;
     gap: 10px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--color-panel);
+    border: 1px solid var(--color-border);
     border-radius:20px;
     padding: 8px 15px;
     align-items: center;
@@ -59,7 +59,7 @@
 
 .projectName p {
     width: fit-content;
-    color: #ccc;
+    color: var(--color-minorText);
     font-size: 14px;
     margin: 0;
 }
@@ -69,7 +69,7 @@
     background-color: transparent;
     border: none;
     pointer-events: auto;
-    color: white;
+    color: var(--color-text);
     font-size: 14px;
     flex-grow: 1;
 }
@@ -81,8 +81,8 @@
 .topButtons {
     display: flex;
     gap: 6px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--color-panel);
+    border: 1px solid var(--color-border);
     border-radius: 20px;
     padding: 4px 8px;
     pointer-events: auto;
@@ -105,6 +105,6 @@
 
 .topButtons img:hover{
     opacity: 1;
-    background: rgba(255, 255, 255, 0.06);   
+    background: var(--color-panel);   
     filter: invert(1);
 }

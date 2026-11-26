@@ -4,8 +4,8 @@ html, body, #root {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background-color: #f0f0f0;
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-background);
+  font-family:'Trebuchet MS', 'Lucida Sans Unicode', 'Lucida Grande', 'Lucida Sans', Arial, sans-serif;
 }
 
 canvas {
@@ -13,55 +13,12 @@ canvas {
   position: absolute;
   top: 0;
   left: 0;
-  background-color: #0a0e1a;
-}
-
-h1 {
-  color: #FAFAFF;
-  margin: 0;
-  margin-left: 10px;
-  text-shadow: 0 0 10px rgba(0,255,200, 0.7);
-  font-weight: normal;
-  font-size: 20px;
-}
-
-.glass-panel {
-  background: rgba(255,255,255,0.05); 
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 12px;
-  box-shadow: 0 0px 5px rgba(123, 123, 123, 0.307);
-  pointer-events: auto; 
-  padding: 8px;
-  gap: 8px;
-  display: flex;
-}
-
-.top-left-toolbar {
-  position: absolute;
-  left: 25px;
-  top: 20px;
-  display: flex;
-  align-items: center;
-  flex-direction: row;
-}
-
-.left-toolbar {
-  position: absolute;
-  left: 15px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 8px 10px;
-  justify-content: center;
-  align-items: center;
+  background-color: var(--color-background);
 }
 
 .prop-section label {
   font-size: 15px;
-  color: #C8C8C8;
+  color: var(--color-text);
   margin-left: 5px;
   margin-top: 10px;
 }
@@ -76,10 +33,10 @@ h1 {
   margin-bottom: 8px;
   margin-top: 5px;
   display: flex;
-  background: rgba(255,255,255,0.08);
+  background: var(--color-neutro);
   border-radius: 6px;
   padding: 4px 8px;
-  border: 1px solid rgba(255,255,255,0.05);
+  border: 1px solid var(--color-border);
   align-items: center;
   overflow: hidden;
 }
@@ -87,7 +44,7 @@ h1 {
 .input-group input {
   background: transparent;
   border: none;
-  color: white;
+  color: var(--color-text);
   width: 60px;
   font-size: 12px;
   outline: none;
@@ -97,7 +54,7 @@ h1 {
   font-size: 14px;
   opacity: 0.7;
   margin-right: 6px;
-  color: #E9E9EF;
+  color: var(--color-text);
   text-transform: uppercase;
   font-weight: bold;
 }
@@ -112,14 +69,31 @@ input[type="color"] {
 
 .property-title{
   font-weight: bold;
-  color: #cdcdcd;
+  color: var(--color-text);
   margin: 10px;
   font-size: 17px;
 }
 
 .property-object {
-  color: #cdcdcd;
+  color: var(--color-text);
   font-size: 14px;
   margin-left: 5px;
   margin-bottom: 8px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-scrollbar);
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-scrollbarHover);
 }

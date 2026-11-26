@@ -1,9 +1,9 @@
 import { Canvas, CanvasKit, Paint, Path, Shader } from "canvaskit-wasm";
 import { nodusCanvas } from "../../core/NodusCanvas"
 import { DEVICE_INFO, HEADER } from "../Lobby/components/Toolbars";
-import { CREATE_FLOW, RECENT_USED, USERNAME } from "./components/Toolbars";
+import { CREATE_FLOW, USERNAME } from "./components/Toolbars";
 import style from "./Lobby.module.css";
-import { updateCurrentRoomRole, updateRoomId, userData } from "../../models/userStore";
+import { updateCurrentRoomRole, updateRoomId } from "../../models/userStore";
 import { useLicense } from "../../services/license";
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -20,12 +20,13 @@ import {
     RoomSummary,
     RoomVisibility
 } from "../../services/rooms";
+import { appTheme } from "../../core/themes";
 
 const RECT_SIZE = 40;
 const NUM_RECTANGLES = 12;
 
 let gridScroll = 0;
-let rectangles : {col:number, row: number, color: number[], alpha: number, count: number, decay: number}[] = [];
+let rectangles : {col:number, row: number, alpha: number, count: number, decay: number}[] = [];
 
 let verticalPath: Path | null = null;
 let horizontalPath: Path | null = null;
@@ -82,14 +83,14 @@ function rebuildGridPaths(w: number, h: number, ck: CanvasKit) {
     shader1 = ck.Shader.MakeLinearGradient(
         [0, centerY],
         [w, centerY],
-        [ck.Color(0, 200, 200, 0.15), ck.Color(0, 200, 200, 0.0005), ck.Color(0, 200, 200, 0.15)],
+        ck.parseColorString(appTheme().neutro),
         [0, 0.5, 1],
         ck.TileMode.Clamp
     );
     shader2 = ck.Shader.MakeLinearGradient(
         [centerX, 0],
         [centerX, h],
-        [ck.Color(0, 200, 200, 0.15), ck.Color(0, 200, 200, 0.0005), ck.Color(0, 200, 200, 0.15)],
+        ck.parseColorString(appTheme().neutro),
         [0, 0.5, 1],
         ck.TileMode.Clamp
     );
@@ -131,7 +132,6 @@ export function initRectangles(w: number, h: number) {
         rectangles.push({
             col: col,
             row: row,
-            color: [0, 200, 200],
             alpha: 0.2 + Math.random() * 0.3,
             count: 0,
             decay: 0.003 + Math.random() * 0.007
@@ -154,7 +154,7 @@ const drawInfiniteFloor = (canvas: Canvas, ck: CanvasKit) => {
     }
 
     // Actualizar scroll
-    gridScroll += 0.032;
+    gridScroll += 0.025;
     if (gridScroll > 1) {
         gridScroll = 0;
         rectangles.forEach(rect => rect.count++);
@@ -243,7 +243,6 @@ const drawInfiniteFloor = (canvas: Canvas, ck: CanvasKit) => {
                 rect.row = Math.floor(Math.random() * (2 * maxCell + 1)) - maxCell;
             } while (rect.row === 0);
             rect.count = 0;
-            rect.color = [Math.random() * 20, 170 + Math.random() * 60, 160 + Math.random() * 80];
             rect.decay = 0.003 + Math.random() * 0.007;
         }
 
@@ -258,7 +257,8 @@ const drawInfiniteFloor = (canvas: Canvas, ck: CanvasKit) => {
         const x = cx - RECT_SIZE / 2;
         const y = cy - RECT_SIZE / 2;
 
-        const color = ck.Color(rect.color[0], rect.color[1], rect.color[2], rect.alpha);
+        const color = ck.parseColorString(appTheme().neutro);
+        color[4] = rect.decay;
         rectPaint.setColor(color);
         canvas.drawRect(ck.XYWHRect(x, y, RECT_SIZE, RECT_SIZE), rectPaint);
     }
@@ -410,11 +410,6 @@ export const Lobby = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) => 
         }
     };
 
-    const recentUsed = () => {
-        const newDiagramId = userData.lastRoom;
-        void openRoom(newDiagramId);
-    };
-
     nodusCanvas.camera.setOffsetX(0);
     nodusCanvas.camera.setOffsetY(0);
     nodusCanvas.camera.setZoom(1);
@@ -426,7 +421,6 @@ export const Lobby = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) => 
             <header class={style.header}>
             {HEADER()}
             <div class={style.navActions}>
-                {RECENT_USED(recentUsed)}
                 {USERNAME()}
             </div>
             </header>

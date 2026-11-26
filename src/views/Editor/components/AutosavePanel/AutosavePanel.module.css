@@ -5,7 +5,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.7);
+    background: var(--color-consolePanel);
     backdrop-filter: blur(8px);
     display: flex;
     align-items: center;
@@ -15,17 +15,17 @@
 }
 
 .autosavePanel {
-    background: rgba(30, 30, 40, 0.95);
+    background: var(--coloroverlay);
     backdrop-filter: blur(20px);
     border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--color-border);
     width: 90%;
     max-width: 700px;
     max-height: 80vh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 20px 40px var(--color-shadow);
 }
 
 .autosaveHeader {
@@ -33,29 +33,29 @@
     justify-content: space-between;
     align-items: center;
     padding: 16px 20px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid var(--color-border);
 }
 
 .autosaveHeader h3 {
     margin: 0;
-    color: white;
+    color: var(--color-text);
     font-size: 18px;
 }
 
 .closeBtn {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--color-panel);
     border: none;
     border-radius: 8px;
     width: 28px;
     height: 28px;
-    color: white;
+    color: var(--color-text);
     cursor: pointer;
     font-size: 16px;
     transition: all 0.2s;
 }
 
 .closeBtn:hover {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--color-panel);
 }
 
 .autosaveList {
@@ -68,7 +68,7 @@
 }
 
 .autosaveItem {
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--color-neutro);
     border-radius: 12px;
     padding: 12px 16px;
     cursor: pointer;
@@ -77,13 +77,13 @@
 }
 
 .autosaveItem:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--color-neutro);
     transform: translateX(4px);
 }
 
 .autosaveItem.selected {
-    border-color: rgba(100, 180, 250, 0.5);
-    background: rgba(100, 180, 250, 0.1);
+    border-color: var(--color-border);
+    background: var(--color-neutro);
 }
 
 .autosaveInfo {
@@ -91,23 +91,23 @@
     justify-content: space-between;
     margin-bottom: 8px;
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--color-minorText);
 }
 
 .autosaveStats {
     display: flex;
     gap: 16px;
     font-size: 13px;
-    color: rgba(255, 255, 255, 0.8);
+    color: var(--color-text);
     margin-bottom: 10px;
 }
 
 .restoreBtn {
-    background: rgba(100, 180, 250, 0.2);
-    border: 1px solid rgba(100, 180, 250, 0.3);
+    background: var(--color-neutro);
+    border: 1px solid var(--color-border);
     border-radius: 8px;
     padding: 6px 12px;
-    color: #64b4fa;
+    color: var(--color-textAcent);
     font-size: 12px;
     cursor: pointer;
     transition: all 0.2s;
@@ -115,20 +115,20 @@
 }
 
 .restoreBtn:hover {
-    background: rgba(100, 180, 250, 0.35);
+    background: var(--color-shadow);
     transform: scale(1.02);
 }
 
 .autosaveFooter {
     padding: 12px 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid var(--color-border);
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.4);
+    color: var(--color-minorText);
     text-align: center;
 }
 
 .emptyState {
     text-align: center;
     padding: 40px;
-    color: rgba(255, 255, 255, 0.4);
+    color: var(--color-minorText);
 }

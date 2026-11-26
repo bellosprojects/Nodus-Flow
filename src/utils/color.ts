@@ -1,9 +1,16 @@
 export function HexToColor(hex: string){
 
     hex = hex.replace("#", '').toUpperCase();
-    const r = hex.substring(0, 2);
-    const g = hex.substring(2, 4);
-    const b = hex.substring(4, 6);
+
+    let initial = 0;
+
+    if(hex.length == 8) {
+        initial = 2;
+    }
+
+    const r = hex.substring(initial, initial + 2);
+    const g = hex.substring(initial + 2, initial + 4);
+    const b = hex.substring(initial + 4, initial + 6);
 
     const rInt = parseInt(r, 16);
     const gInt = parseInt(g, 16);

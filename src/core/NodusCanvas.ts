@@ -5,6 +5,7 @@ import { createCameraStore } from "./camera";
 import { userData } from "../models/userStore";
 import { createSignal } from "solid-js";
 import { setIsPRessedEspace } from "../views/Editor/Editor";
+import { appTheme } from "./themes";
 
 class NodusCanvas {
     private CK!: CanvasKit;
@@ -63,7 +64,8 @@ class NodusCanvas {
         this.standardPaint = new this.CK.Paint();
         this.standardPaint.setAntiAlias(true);
 
-        this.font = this.CK.FontMgr.FromData(await getFontData());
+        const fontData = await getFontData();
+        this.font = this.CK.FontMgr.FromData(fontData[0], fontData[1]);
 
         console.log("[NodusCanvas] Setting up resize observer...");
         this.resizeObserver = new ResizeObserver(() => {
@@ -88,7 +90,7 @@ class NodusCanvas {
         try {
             const canvas = this.sufrace.getCanvas();
 
-            canvas.clear(this.CK.parseColorString(userData.currentProjectProperties.backgroundColor || "#0A0E1A"));
+            canvas.clear(this.CK.parseColorString(userData.currentProjectProperties.backgroundColor || appTheme().background));
 
             canvas.save();
 

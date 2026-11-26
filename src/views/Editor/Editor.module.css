@@ -4,12 +4,12 @@
     left: 20px;
     transform: translateY(-50%);
     border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--color-border);
+    background: var(--color-panel);
     padding: 5px 7px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     pointer-events: auto;
     align-items: center;
     backdrop-filter: blur(12px);
@@ -21,7 +21,7 @@
     z-index: 20;
     box-sizing: border-box;
     padding: 10px;
-    border: 1px dashed #4096ff;
+    border: 1px dashed var(--color-textAcent);
     border-radius: 4px;
     outline: none;
     resize: none;
@@ -38,48 +38,65 @@
 .barItem{
     width: 24px;
     height: 24px;
-    padding: 2px;
-    filter: invert() brightness(60%);
+    padding: 4px;
+    fill: var(--color-icons);
+    stroke: transparent;
     transition: all 0.15s ease-out;
     cursor: pointer;
+    border-radius: 8px;
+}
+
+.barItemInvert {
+    fill: transparent;
+    stroke: var(--color-icons);
+    stroke-width: 2px;
+    width: 24px;
+    height: 24px;
+    padding: 4px;
+    transition: all 0.15s ease-out;
+    cursor: pointer;
+    border-radius: 8px;
 }
 
 .barItem:hover {
     scale: 1.06;
-    filter: invert() drop-shadow(0px 0px 3px rgb(112, 200, 200));
+    fill: var(--color-hoverIcons);
+}
+
+.barItemInvert:hover {
+    scale: 1.06;
+    stroke: var(--color-hoverIcons);
 }
 
 .barItem.selected {
-    filter: invert() drop-shadow(0px 0px 3px rgb(52, 200, 200));
+    fill: var(--color-selectedIcons);
+    cursor: grab;
+}
+
+.barItemInvert.selected {
+    stroke: var(--color-selectedIcons);
     cursor: grab;
 }
 
 .separator{
     height: 1px;
     width: calc(100% - 8px);
-    background: rgba(255,255,255,0.2);
+    background: var(--color-border);
     margin: 0 5px;
 }
 
 .square {
     width: 20px;
     height: 20px;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--color-icons);
     border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
     cursor: pointer;
     transition: all 0.15s ease-out;
 }
 
 .square:hover{
-    box-shadow: 0px 0px 2px 1px rgb(122, 200, 200);
     scale: 1.06;
-    border: 1px solid white;
-}
-
-.square.active {
-    box-shadow: 0px 0px 3px 1px rgb(52, 200, 200);
-    border: 1px solid white;
+    background: var(--color-hoverIcons);
 }
 
 .toolBelt {
@@ -87,8 +104,8 @@
     position: absolute;
     gap: 10px;
     padding: 10px 12px 6px 12px;
-    background-color: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background-color: var(--color-panel);
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     backdrop-filter: blur(20px);
     align-items: center;
@@ -107,7 +124,7 @@
     left: 2px;
     width: 100px;
     transform: translateY(-100%);
-    color: #DEDEDE;
+    color: var(--color-text);
     opacity: 0;
     transition: all .3s;
     font-size: 12px;
@@ -127,13 +144,13 @@
 
 .toolBeltButton img:hover{
     scale: 1.1;
-    filter: invert() drop-shadow(0 0 5px rgb(52, 200, 200));
+    filter: invert() drop-shadow(0 0 5px var(--color-textAcent));
 }
 
 
 .propertiesPanel {
-    background: rgba(255,255,255,0.05); 
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--color-panel); 
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     backdrop-filter: blur(12px);
     pointer-events: auto; 
@@ -171,22 +188,9 @@
     margin-bottom: 5px;
 }
 
-.propertiesScroll::-webkit-scrollbar {
-    width: 8px;
-}
-
-.propertiesScroll::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-.propertiesScroll::-webkit-scrollbar-thumb {
-    background-color: #ccc;
-    border-radius: 20px;
-}
-
 .propertiesToggler {
     border-radius: 4px;
-    background-color: rgba(255,255,255,0.1);
+    background-color: var(--color-panel);
     width: 100%;
     display: flex;
     justify-content: center;
@@ -199,15 +203,15 @@
     border-radius: 4px;
     background: transparent;
     border: none;
-    color: white;
+    color: var(--color-text);
     padding: 5px 10px;
     width: 50%;
     transition: all .2s ease;
 }
 
 .propertiesToggler button.active {
-    background-color: rgba(122,200,200,0.2);
-    color: white;
+    background-color: var(--color-neutro);
+    color: var(--color-text);
 }
 
 .deletePropertyIcon {
@@ -219,7 +223,7 @@
 }
 
 .deletePropertyIcon:hover {
-    filter: invert() drop-shadow(0 0 5px rgb(122, 200, 200));
+    filter: invert() drop-shadow(0 0 5px var(--color-textAcent));
 }
 
 .formAddProperty {
@@ -235,8 +239,8 @@
     width: 100%;
     background-color: transparent;
     border: none;
-    border-bottom: 1px solid #555;
-    color: white;
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text);
     padding: 5px;
 }
 
@@ -247,7 +251,7 @@
 .advancedPropertyRow {
     display: flex;
     gap: 5px;
-    background-color: rgba(255,255,255,0.1);
+    background-color: var(--color-panel);
     padding: 5px;
     margin-bottom: 5px;
     border-radius: 4px;
@@ -256,7 +260,7 @@
 .styleSelect {
     width: calc(100% + 16px); 
     background: transparent;
-    color: white;
+    color: var(--color-text);
     border: none;
     border-radius: 6px;
     padding: 6px;
@@ -265,12 +269,12 @@
 
 .styleSelect:focus {
     outline: none;
-    background-color: rgba(122,200,200,0.1);
+    background-color: var(--color-neutro);
 }
 
 option {
-    background-color: #1e1e1e;
-    color: white;
+    background-color: var(--color-neutro);
+    color: var(--color-text);
     border: none;
     outline: none;
     padding: 5px;
@@ -288,7 +292,7 @@ option {
     position: absolute;
     gap: 25px;
     bottom: 8px;
-    color: #ccc;
+    color: var(--color-minorText);
     font-family: monospace;
     font-size: 11px;
     left: 50%;

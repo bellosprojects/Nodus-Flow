@@ -4,6 +4,7 @@ import {
   selectedConnectionId,
   setSelectedConnectionId,
   Connection,
+  jumpToConnection,
 } from "../../../../models/connections";
 import {
   nodes,
@@ -145,6 +146,8 @@ const ConnectionItem = (props: { conn: Connection }) => {
   const handleSelect = () => {
     setSelectedConnectionId(conn.id);
     setSelectedNodesIds([]);
+    
+    jumpToConnection(conn.id);
   };
 
   const handleDelete = (e: MouseEvent) => {

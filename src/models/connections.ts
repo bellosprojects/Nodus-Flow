@@ -2,6 +2,11 @@ import { createStore } from "solid-js/store";
 import { wsService } from "../core/socket";
 import { createMemo, createSignal } from "solid-js";
 import { generarUUID } from "../utils/math";
+import { Path } from "canvaskit-wasm";
+import { getNode } from "./nodes";
+import { calculateDiagramBounds, NodeToNode } from "../utils/path";
+import { nodusCanvas } from "../core/NodusCanvas";
+import { getPointAtPath } from "../core/dataFlow";
 
 export interface Connection {
     id: string,
@@ -9,6 +14,7 @@ export interface Connection {
     to: string,
     tipo: number,
     properties: any
+    path?: Path
 }
 
 export const [connections, setConnections] = createStore<Connection[]>([]);
@@ -16,6 +22,8 @@ export const [connections, setConnections] = createStore<Connection[]>([]);
 export const [selectedConnectionId, setSelectedConnectionId] = createSignal<string | null>(null);
 
 export const selectedConnection = createMemo(() => connections.find(c => c.id === selectedConnectionId()));
+
+export const getConnection = (connId: string | null) => connections.find(conn => conn.id === connId);
 
 export const addConnection = (fromId: string, toId: string) => {
     if(fromId === toId) return;
@@ -118,5 +126,28 @@ export const deleteConnectionProperty = (connId: string, propertyName: string, s
             id: connId,
             propertyName: propertyName
         });
+    }
+}
+
+export const jumpToConnection = (connId: string | null) => {
+    
+    const conn = getConnection(connId);
+
+    if(!conn) return;
+
+    const fromNode = getNode(conn.from);
+    const toNode = getNode(conn.to);
+
+    if (fromNode && toNode) {
+        const path = NodeToNode(nodusCanvas.getCK(), fromNode, toNode, conn);
+        const centerPoint = getPointAtPath(path, 0.5);
+
+        if (centerPoint){
+        const rect = calculateDiagramBounds([fromNode, toNode]);
+        const targetZoom = nodusCanvas.camera.zoomToFit(rect.width, rect.height);
+        const targetOffset = nodusCanvas.camera.offsetToCenterPoint(centerPoint?.x, centerPoint?.y, targetZoom);
+
+        nodusCanvas.camera.animateTo(targetOffset.offsetX, targetOffset.offsetY, targetZoom);
+        }
     }
 }

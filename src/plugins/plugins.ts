@@ -179,6 +179,7 @@ class PluginManager {
                 this.active.set(nodeId, { nodeId, pluginId, manifest });
                 this.dirty.add(nodeId);
                 this.bumpVersion();
+                console.log(`Instaced: ${nodeId} to ${pluginId}`);
             }
 
         } catch (err) {

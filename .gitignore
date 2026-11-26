@@ -9,5 +9,9 @@ runner/examples/
 *.pub
 *.sec
 runner/sign-*
+dynamics/.env/
+src-tauri/
+styles.txt
+*.hz
 
 NodusWorkspace.code-workspace

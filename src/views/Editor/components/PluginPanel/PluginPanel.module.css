@@ -12,10 +12,10 @@
     height: calc(100% - 150px);
 
     border-radius: 12px;
-    color: white;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
     backdrop-filter: blur(45px);
-    background-color: rgba(255, 255, 255, 0.05);
+    background-color: var(--color-panel);
     overflow: hidden;
     z-index: 20;
 }
@@ -26,7 +26,7 @@
     flex-direction: column;
     flex: 1 1 50%;
     min-height: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid var(--color-border);
     padding: 12px 12px 8px;
     gap: 8px;
 }
@@ -37,7 +37,7 @@
     font-weight: 600;
     letter-spacing: 1.2px;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--color-text);
 }
 
 .manifestLists {
@@ -47,20 +47,6 @@
     overflow-x: hidden;
     margin: 0 -4px;
     padding: 0 4px;
-}
-
-.manifestLists::-webkit-scrollbar,
-.pluginCard::-webkit-scrollbar {
-    width: 6px;
-}
-.manifestLists::-webkit-scrollbar-thumb,
-.pluginCard::-webkit-scrollbar-thumb {
-    background-color: rgba(255, 255, 255, 0.1);
-    border-radius: 3px;
-}
-.manifestLists::-webkit-scrollbar-track,
-.pluginCard::-webkit-scrollbar-track {
-    background: transparent;
 }
 
 /* ---------- Lista: plugin card ---------- */
@@ -74,19 +60,18 @@
     transition: all ease 0.2s;
     padding: 8px 10px;
     border: 1px solid transparent;
-    background-color: rgba(255, 255, 255, 0.02);
+    background-color: var(--color-panel);
 }
 
 .manifest:hover {
-    background-color: rgba(154, 196, 209, 0.15);
-    border-color: rgba(255, 255, 255, 0.06);
+    background-color: var(--color-neutro);
     transform: translateX(2px);
 }
 
 .manifest.selected,
 .instace.selected {
-    background-color: rgba(154, 196, 209, 0.22);
-    border-color: rgba(154, 196, 209, 0.35);
+    background-color: var(--color-neutro);
+    border-color: var(--color-shadow);
 }
 
 .manifestIcon {
@@ -98,9 +83,9 @@
     justify-content: center;
     font-weight: 600;
     font-size: 14px;
-    background: linear-gradient(135deg, rgba(154, 196, 209, 0.3), rgba(154, 196, 209, 0.08));
-    border: 1px solid rgba(154, 196, 209, 0.2);
-    color: rgba(255, 255, 255, 0.9);
+    background: linear-gradient(135deg, var(--color-neutro), var(--color-shadow));
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
     flex-shrink: 0;
 }
 
@@ -220,7 +205,7 @@
 }
 
 .instaceDetails span {
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--color-minorText);
     font-size: 11px;
     white-space: nowrap;
     overflow: hidden;
@@ -270,7 +255,7 @@
 }
 
 .publisher {
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--color-minorText);
     font-size: 11px;
 }
 
@@ -278,11 +263,11 @@
     font-family: ui-monospace, "SF Mono", Consolas, monospace;
     font-size: 10px;
     padding: 3px 8px;
-    background-color: rgba(0, 0, 0, 0.2);
+    background-color: var(--color-neutro);
     border-radius: 4px;
-    color: rgba(154, 196, 209, 0.85);
+    color: var(--color-minorText);
     align-self: flex-start;
-    border: 1px solid rgba(154, 196, 209, 0.1);
+    border: 1px solid var(--color-border);
     margin: 4px 0;
 }
 
@@ -352,18 +337,18 @@
 
 .properties span {
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--color-minorText);
     padding: 5px 10px;
-    background-color: rgba(0, 0, 0, 0.15);
+    background-color: var(--color-consolePanel);
     border-radius: 4px;
-    border-left: 2px solid rgba(154, 196, 209, 0.4);
+    border-left: 2px solid var(--color-textAcent);
     display: flex;
     flex-direction: column;
     gap: 2px;
 }
 
 .properties span strong {
-    color: rgba(154, 196, 209, 0.9);
+    color: var(--color-textAcent);
     font-size: 11px;
     text-transform: none;
     letter-spacing: 0;

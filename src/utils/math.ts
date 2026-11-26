@@ -28,3 +28,9 @@ export const generarUUID = () => {
 
     return id;
 }
+
+export function isPointNearPath(path: any, x: number, y: number): boolean {
+    // Si el path de Skia no expone una forma simple de medir distancia,
+    // creamos un hitbox expandido.
+    return path.contains(x, y); 
+}

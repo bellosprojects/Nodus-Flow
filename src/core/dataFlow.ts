@@ -123,7 +123,7 @@ const centerOfNode = (node: Node) => ({
 
 const esperar = async (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function getPointAtPath(path: Path, t: number): {x: number, y: number} | null {
+export function getPointAtPath(path: Path, t: number): {x: number, y: number} | null {
     const ck = nodusCanvas.getCK();
 
     const iter = new ck.ContourMeasureIter(path, false, 1.0);

@@ -7,10 +7,10 @@
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--color-border);
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.05);
-    color: #ccc;
+    background: var(--color-panel);
+    color: var(--color-text);
     font: 12px Inter, sans-serif;
     cursor: pointer;
     pointer-events: auto;
@@ -18,8 +18,8 @@
 }
 
 .launcher span:first-child {
-    color: white;
-    text-shadow: 0px 0px 3px rgb(112, 200, 200);
+    color: var(--color-text);
+    text-shadow: 0px 0px 3px var(--color-textAcent);
     font-family: Consolas, monospace;
     font-weight: 700;
 }
@@ -33,12 +33,12 @@
     display: flex;
     flex-direction: column;
     min-height: 180px;
-    border-top: 1px solid rgba(129, 158, 177, 0.35);
-    background: rgba(12, 17, 24, 0.97);
-    color: #e7eef5;
+    border-top: 1px solid var(--color-neutro);
+    background: var(--color-consolePanel);
+    color: var(--color-text);
     font-family: Inter, sans-serif;
     pointer-events: auto;
-    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 -12px 32px var(--color-shadow);
 }
 
 .resizeHandle {
@@ -53,7 +53,7 @@
 }
 
 .resizeHandle:hover {
-    background: rgba(100, 216, 203, 0.22);
+    background: var(--color-neutro);
 }
 
 .header {
@@ -62,23 +62,23 @@
     align-items: center;
     gap: 12px;
     padding: 0 14px;
-    border-bottom: 1px solid rgba(129, 158, 177, 0.18);
+    border-bottom: 1px solid var(--color-shadow);
     font-size: 12px;
 }
 
 .header strong {
-    color: #72b3ab;
+    color: var(--color-textAcent);
 }
 
 .header span {
     flex: 1;
-    color: #91a0ad;
+    color: var(--color-textAcent);
 }
 
 .header button {
     border: 0;
     background: transparent;
-    color: #b7c3cd;
+    color: var(--color-minorText);
     padding: 4px 6px;
     font: 11px Inter, sans-serif;
     cursor: pointer;
@@ -103,15 +103,15 @@
 
 .command {
     padding-top: 6px !important;
-    color: #71d6cb;
+    color: var(--color-textAcent);
 }
 
 .success {
-    color: #d3dde5;
+    color: var(--color-success);
 }
 
 .error {
-    color: #ff8e8e;
+    color: var(--color-error);
 }
 
 .inputRow {
@@ -120,12 +120,12 @@
     align-items: center;
     gap: 10px;
     padding: 0 14px;
-    border-top: 1px solid rgba(129, 158, 177, 0.18);
+    border-top: 1px solid var(--color-neutro);
     font: 13px Consolas, "Courier New", monospace;
 }
 
 .inputRow label {
-    color: #64d8cb;
+    color: var(--color-textAcent);
 }
 
 .inputRow input {
@@ -134,12 +134,12 @@
     border: 0;
     outline: none;
     background: transparent;
-    color: #f1f5f8;
+    color: var(--color-text);
     font: inherit;
 }
 
 .inputRow input::placeholder {
-    color: #72808b;
+    color: var(--color-minorText);
 }
 
 .aiPanel {
@@ -154,11 +154,11 @@
     gap: 10px;
     overflow: auto;
     padding: 14px;
-    border: 1px solid rgba(129, 158, 177, 0.4);
+    border: 1px solid var(--color-border);
     border-radius: 10px;
-    background: #101820;
-    color: #e7eef5;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.48);
+    background: var(--color-background);
+    color: var(--color-minorText);
+    box-shadow: 0 12px 40px var(--color-shadow);
     font: 12px/1.5 Inter, sans-serif;
 }
 
@@ -172,21 +172,21 @@
 }
 
 .aiPanel header strong {
-    color: #72b3ab;
+    color: var(--color-textAcent);
 }
 
 .aiPanel p {
     margin: 0;
-    color: #b7c3cd;
+    color: var(--color-minorText);
 }
 
 .aiPanel button {
     flex: 0 0 auto;
     padding: 6px 9px;
-    border: 1px solid rgba(129, 158, 177, 0.3);
+    border: 1px solid var(--color-border);
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.05);
-    color: #e7eef5;
+    background: var(--color-panel);
+    color: var(--color-text);
     font: inherit;
     cursor: pointer;
 }
@@ -201,13 +201,13 @@
     overflow-wrap: anywhere;
     padding: 8px;
     border-radius: 5px;
-    background: rgba(0, 0, 0, 0.24);
-    color: #91dcd2;
+    background: var(--color-neutro);
+    color: var(--color-textAcent);
     font: 11px/1.5 Consolas, "Courier New", monospace;
 }
 
 .bridgeStatus strong {
-    color: #91dcd2;
+    color: var(--color-textAcent);
 }
 
 .pairClient label {
@@ -216,31 +216,31 @@
     flex: 1;
     flex-direction: column;
     gap: 4px;
-    color: #91a0ad;
+    color: var(--color-minorText);
 }
 
 .pairClient input {
     min-width: 0;
     padding: 7px;
-    border: 1px solid rgba(129, 158, 177, 0.3);
+    border: 1px solid var(--color-border);
     border-radius: 5px;
-    background: #0b1117;
-    color: #e7eef5;
+    background: var(--color-background);
+    color: var(--color-text);
 }
 
 .clientTarget {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    color: #91a0ad;
+    color: var(--color-minorText);
 }
 
 .clientTarget select {
     padding: 7px;
-    border: 1px solid rgba(129, 158, 177, 0.3);
+    border: 1px solid var(--color-border);
     border-radius: 5px;
-    background: #0b1117;
-    color: #e7eef5;
+    background: var(--color-background);
+    color: var(--color-text);
     font: inherit;
 }
 
@@ -250,23 +250,23 @@
     flex-direction: column;
     gap: 7px;
     padding-top: 8px;
-    border-top: 1px solid rgba(129, 158, 177, 0.2);
+    border-top: 1px solid var(--color-border);
 }
 
 .pairToken strong,
 .pairedClients > strong {
-    color: #f0c674;
+    color: var(--color-warning);
 }
 
 .pairToken small {
-    color: #91a0ad;
+    color: var(--color-minorText);
 }
 
 .bridgeError {
-    color: #ff8e8e !important;
+    color: var(--color-error) !important;
 }
 
 .bridgeNotice {
     overflow-wrap: anywhere;
-    color: #91dcd2 !important;
+    color: var(--color-textAcent) !important;
 }

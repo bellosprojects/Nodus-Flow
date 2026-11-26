@@ -31,12 +31,16 @@ import {
     finalizeNodeSize, 
     setDraggedNodeId, 
     draggedNodeId, 
-    draggedNode
+    draggedNode,
+    updateNodoTitle
 } from "../../models/nodes";
 
 // MODELOS (CONEXIONES)
 import { 
     connections, 
+    getConnection, 
+    jumpToConnection, 
+    selectedConnectionId, 
     setConnections, 
     setSelectedConnectionId 
 } from "../../models/connections";
@@ -82,7 +86,8 @@ import {
     invalidateAllResources,
     invalidateParagraphCache,
     getNodePath,
-    drawNodeOpcionalText
+    drawNodeOpcionalText,
+    connectionHitTest
 } from "../../core/renderer";
 
 // MANEJO DE LA VENTANA
@@ -118,10 +123,9 @@ import {
 
 import { commitTransaction, startTransaction } from "../../core/history";
 import { setIsAppLoading, setLoadingAppMessage } from "../components/Transition";
-import { InstalledPlugin, nodusPluginManager } from "../../plugins/plugins";
+import { nodusPluginManager } from "../../plugins/plugins";
 import { PluginPanel } from "./components/PluginPanel/PluginPanel";
-import { invoke } from "@tauri-apps/api/core";
-import { appDataDir } from "@tauri-apps/api/path";
+import { appTheme } from "../../core/themes";
 
 export const [isLayersPanelOpen, setIsLayersPanelOpen] = createSignal(false);
 export const [isEditPanelOpen, setIsEditPanelOpen] = createSignal(true);
@@ -307,7 +311,7 @@ const anchorPoints = [
 export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) => {
 
     const isViewer = () => userData.currentRoomRole !== "owner" && userData.currentRoomRole !== "editor";
-    const [editingNode, setEditingNode] = createSignal<{id: string, value: string, initialHeight: number} | null>(null);
+    const [editingNode, setEditingNode] = createSignal<{id: string, value: string, initialTitle: string, initialHeight: number} | null>(null);
     let titleEditorRef: HTMLTextAreaElement | undefined;
     let isConnecting = false;
     let isSelecting = false;
@@ -327,14 +331,28 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
             return;
         }
 
+        const node = nodes.find(c => c.id === edit.id);
+
+        if (!node) {
+            setEditingNode(null);
+            return;
+        }
+
         if(save){
-            const node = nodes.find(candidate => candidate.id === edit.id);
-            if(node){
-                actionUpdateNodeTitle(edit.id, node.title || "", edit.value, edit.initialHeight);
+            if(edit.value !== edit.initialTitle) {
+                actionUpdateNodeTitle(
+                    edit.id,
+                    edit.initialTitle,
+                    edit.value,
+                    edit.initialHeight
+                );
+            } else if (node.height !== edit.initialHeight) {
+                updateNodeSize(node.id, node.width, edit.initialHeight);
+                finalizeNodeSize(node.id);
             }
         } else {
-            const node = nodes.find(candidate => candidate.id === edit.id);
-            if(node && node.height !== edit.initialHeight){
+            setNodes(n => n.id === edit.id, { title: edit.initialTitle });
+            if (node.height !== edit.initialHeight) {
                 updateNodeSize(node.id, node.width, edit.initialHeight);
                 finalizeNodeSize(node.id);
             }
@@ -399,16 +417,25 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
             y >= node.y && y <= node.y + node.height
         );
 
-        if(!hit || hit.lock || ocupadoPor(hit.id) !== undefined) return;
+        if(hit && !hit.lock && ocupadoPor(hit.id) === undefined) {
 
-        setSelectedNodesIds([hit.id]);
-        setEditingNode({id: hit.id, value: hit.title || "", initialHeight: hit.height});
-        requestAnimationFrame(() => {
-            if(!titleEditorRef) return;
-            titleEditorRef.focus();
-            titleEditorRef.select();
-            resizeTitleEditor(titleEditorRef);
-        });
+            setSelectedNodesIds([hit.id]);
+            setEditingNode({id: hit.id, value: hit.title || "", initialTitle: hit.title || "", initialHeight: hit.height});
+            requestAnimationFrame(() => {
+                if(!titleEditorRef) return;
+                titleEditorRef.focus();
+                titleEditorRef.select();
+                resizeTitleEditor(titleEditorRef);
+            });
+
+            return;
+        }
+
+        const connHit = [...connections].reverse().find(conn => 
+            connectionHitTest(conn, x, y)
+        );
+
+        if (connHit) jumpToConnection(connHit.id);
     };
 
     const handleTitleEditorKeyDown = (e: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) => {
@@ -552,9 +579,21 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                 nodesMoveSnapshot = captureNodesSnapshot(selectedNodesIds());
             }
         } else {
-            isSelecting = true;
-            selectionRect = {x0: x, y0: y, x1: x, y1: y};
-            setSelectedNodesIds([]);
+
+            const connHit = [...connections].reverse().find(conn => 
+                connectionHitTest(conn, x, y)
+            );
+
+            if (connHit) {
+                if (selectedConnectionId() != connHit.id) setSelectedConnectionId(connHit.id);
+                setSelectedNodesIds([]);
+            }
+
+            else {
+                isSelecting = true;
+                selectionRect = {x0: x, y0: y, x1: x, y1: y};
+                setSelectedNodesIds([]);
+            }
         }
     }
 
@@ -861,6 +900,14 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
 
         if(hit){
             actionChangeNodeStyle(hit.id, hit.style, (hit.style + 1) % 3 + 1);
+            return;
+        }
+
+        const connHit = getConnection(selectedConnectionId());
+
+        if (connHit) {
+            actionChangeConnectionStyle(connHit.id, (connHit.tipo + 1) % 7 + 1);
+            return;
         }
 
     };
@@ -928,7 +975,6 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                         };
 
                         nodusPluginManager.initNodePlugin(node.id, node.properties.pluginId!, node, pluginContext);
-                        console.log(`Instaced: ${node.id} to ${node.properties.pluginId!}`);
                     }
                 });
 
@@ -942,9 +988,10 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
             })
 
             
-            const CK = nodusCanvas.getCK();
-
+            
             function draw() {
+                const CK = nodusCanvas.getCK();
+                if (!CK) return;
                 
                 // Actualizar viewport bounds cada 16ms o cuando cambia la cámara
                 if (Date.now() - lastViewportUpdate > 16) {
@@ -1083,7 +1130,7 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                 }
                 
                 if(connectionSourcePoint){
-                    drawConnectionPoint(CK, { x: connectionSourcePoint.x, y: connectionSourcePoint.y }, "#33a1ff");
+                    drawConnectionPoint(CK, { x: connectionSourcePoint.x, y: connectionSourcePoint.y }, appTheme().activeDots);
                 }
                 
                 setResizingDots([]);
@@ -1132,20 +1179,6 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
 
     const appWindow = getCurrentWindow();
     onMount(async () => {
-
-        console.log(appDataDir());
-
-        try {
-            const installed = await invoke<InstalledPlugin[]>('plugin_scan_installed');
-
-            for (const p of installed){
-                nodusPluginManager.registerPluginManifest(p.manifest, p.dir);
-            }
-
-            console.log(`[plugin] registered ${installed.length} plugins from disk`);
-        } catch (e) {
-            console.error('[plugin] scan failed:', e);
-        }
 
         initializeEditorKeyboardEvents();
 
@@ -1267,6 +1300,8 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         const isEspace = isPressedEspace();
         let cursor = 'default';
 
+        if(!nodusCanvas.canvasRef) return;
+
         if(mouse == 'move' || isEspace){
             cursor = draggedNodeId() !== null? 'grabbing' : 'grab';
         }
@@ -1327,6 +1362,14 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         updateViewportBounds();
     });
 
+    createEffect(() => {
+        const m = mouseOption();
+        if(m != 'connect'){
+            connectionSourcePoint = null;
+            connectionPoint = null;
+        }
+    });
+
     return (
         <div style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden", "pointer-events": "none" }}>
 
@@ -1334,7 +1377,7 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
 
             <Show when={!isViewer() && editingNodeDetails()}>
                 {details => {
-                    const screenPosition = () => nodusCanvas.camera.wordlToScreen(details().node.x, details().node.y);
+                    const screenPosition = () => nodusCanvas.camera.wordlToScreen(details().node.x, details().node.y + details().node.height);
                     return (
                         <textarea
                             ref={element => {
@@ -1344,6 +1387,7 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                             }}
                             class={styles.nodeTitleEditor}
                             style={{
+                                "text-align": "left",
                                 left: `${screenPosition().x}px`,
                                 top: `${screenPosition().y}px`,
                                 width: `${details().node.width * nodusCanvas.camera.zoom()}px`,
@@ -1353,10 +1397,12 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                             }}
                             onInput={e => {
                                 const edit = editingNode();
-                                if(edit){
-                                    setEditingNode({...edit, value: e.currentTarget.value});
-                                    resizeTitleEditor(e.currentTarget);
-                                }
+                                if (!edit) return;
+                                const value = e.currentTarget.value;
+
+                                setEditingNode({ ...edit, value });
+                                updateNodoTitle(edit.id, value);
+                                resizeTitleEditor(e.currentTarget);
                             }}
                             onKeyDown={handleTitleEditorKeyDown}
                             onBlur={() => finishTitleEditing(true)}
@@ -1402,7 +1448,7 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                     "font-size": "40px",
                     color: "white",
                     padding: "9px",
-                    background: "#403820A2",
+                    background: appTheme().neutro,
                     "backdrop-filter": "blur(5px)",
                     "border-radius": "4px"
                 }}>
