@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { nodes, selectedNodesIds, selectedNodes } from "../models/nodes";
+import { selectedConnectionId } from "../models/connections";
 import { isCommandPaletteOpen, mousePos, setIsCommandPaletteOpen, setIsEditPanelOpen, setIsLayersPanelOpen, setIsPluginPanelOpen, setIsPRessedEspace, setMouseDisables, setMouseOption } from "../views/Editor/Editor";
 import { activeIndex, filteredItems, onSelectedItem, setActiveIndex, setSearchQuery } from "../views/Editor/components/CommandPalette/CommandPalette";
 import { activeUsers, useUser } from "../models/users";
@@ -9,6 +10,7 @@ import { performRedo, performUndo } from "../core/history";
 import {
     actionCopySelectedNodes,
     actionCutSelectedNodes,
+    actionDeleteConnection,
     actionDeleteSelectedNodes,
     actionDuplicateSelectedNodes,
     actionInvertSelection,
@@ -35,10 +37,11 @@ function preventBrowserReload(e: KeyboardEvent){
 }
 
 const isTyping = (e: KeyboardEvent) => {
-    const target = e.target as HTMLElement;
-    const isTyping = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+    const isEditableTarget = (target: EventTarget | null) =>
+        target instanceof HTMLElement &&
+        (target.isContentEditable || target.matches("input, textarea, select, [role='textbox']"));
 
-    return isTyping;
+    return e.composedPath().some(isEditableTarget) || isEditableTarget(document.activeElement);
 }
 
 const isViewer = () => userData.currentRoomRole !== "owner" && userData.currentRoomRole !== "editor";
@@ -48,7 +51,15 @@ function deleteSelectedNodesEvent(e: KeyboardEvent){
     if(isTyping(e) || isViewer()) return;
 
     if(e.key === 'Delete' || e.key === 'Backspace'){
+        const connectionId = selectedConnectionId();
+        if (connectionId) {
+            actionDeleteConnection(connectionId);
+            e.preventDefault();
+            return;
+        }
+
         actionDeleteSelectedNodes();
+        e.preventDefault();
     }
 }
 

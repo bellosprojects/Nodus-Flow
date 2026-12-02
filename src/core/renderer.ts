@@ -28,6 +28,9 @@ const paragraphCache = new Map<string, Paragraph>();
 const styleCache = new Map<string, TextStyle>();
 interface ParagraphRun { text: string; style: TextStyle; }
 
+const monospaceFont = "Pointfree";
+const normalFont = "Inter 28pt Medium";
+
 let cacheVersion = 0;
 
 function addCacheVersion(key: string){
@@ -127,7 +130,7 @@ function getTextStyle(
         s = new CK.TextStyle({
             color: CK.parseColorString(o.color),
             fontSize: o.fontSize,
-            fontFamilies: o.code ? ["JetBrains Mono"] : ["Inter 28pt Medium"],
+            fontFamilies: o.code ? [monospaceFont] : [normalFont],
             fontStyle: {
                 weight: o.bold ? CK.FontWeight.Bold : CK.FontWeight.Normal,
                 slant: o.italic ? CK.FontSlant.Italic : CK.FontSlant.Upright,
@@ -186,9 +189,9 @@ export const drawNodeOpcionalText = (CK: CanvasKit, node: Node, exportCanvas?: C
 
     if(node.properties.textAbove){
         const textAboveStyle = new CK.TextStyle({
-            color: CK.parseColorString(node.properties.textAboveColor || node.color),
+            color: CK.parseColorString(node.properties.textAboveColor || appTheme().text),
             fontSize: node.properties.textAboveFontSize || 12,
-            fontFamilies: ['Inter 28pt Mudium']
+            fontFamilies: [normalFont]
         });
 
         const textAboveParagraphStyle = new CK.ParagraphStyle({
@@ -204,9 +207,9 @@ export const drawNodeOpcionalText = (CK: CanvasKit, node: Node, exportCanvas?: C
 
     if(node.properties.textBelow){
         const textBelowStyle = new CK.TextStyle({
-            color: CK.parseColorString(node.properties.textBelowColor || node.color),
+            color: CK.parseColorString(node.properties.textBelowColor || appTheme().text),
             fontSize: node.properties.textBelowFontSize || 12,
-            fontFamilies: ['Inter 28pt Mudium']
+            fontFamilies: [normalFont]
         });
 
         const textBelowParagraphStyle = new CK.ParagraphStyle({
@@ -222,9 +225,9 @@ export const drawNodeOpcionalText = (CK: CanvasKit, node: Node, exportCanvas?: C
 
     if(node.properties.textLeft){
         const textLeftStyle = new CK.TextStyle({
-            color: CK.parseColorString(node.properties.textLeftColor || node.color),
+            color: CK.parseColorString(node.properties.textLeftColor || appTheme().text),
             fontSize: node.properties.textLeftFontSize || 12,
-            fontFamilies: ['Inter 28pt Mudium']
+            fontFamilies: [normalFont]
         });
 
         const textLeftParagraphStyle = new CK.ParagraphStyle({
@@ -241,9 +244,9 @@ export const drawNodeOpcionalText = (CK: CanvasKit, node: Node, exportCanvas?: C
 
     if(node.properties.textRight){
         const textRightStyle = new CK.TextStyle({
-            color: CK.parseColorString(node.properties.textRightColor || node.color),
+            color: CK.parseColorString(node.properties.textRightColor || appTheme().text),
             fontSize: node.properties.textRightFontSize || 12,
-            fontFamilies: ['Inter 28pt Mudium']
+            fontFamilies: [normalFont]
         });
 
         const textRightParagraphStyle = new CK.ParagraphStyle({
@@ -468,7 +471,7 @@ export const drawNode = (CK: CanvasKit, node: Node, exportCanvas? : Canvas) => {
             const textStyle = new CK.TextStyle({
                 color: CK.parseColorString(appTheme().text),
                 fontSize: 14,
-                fontFamilies: ['Inter 28pt Mudium']        
+                fontFamilies: [normalFont]        
             });
             const paragraphStyle = new CK.ParagraphStyle({
                 textStyle: textStyle,
@@ -792,7 +795,7 @@ export const drawConnection = (CK: CanvasKit, fromNode: Node, toNode: Node, conn
         const textStyle = new CK.TextStyle({
             color: CK.parseColorString(conn.properties.labelColor || appTheme().text),
             fontSize: conn.properties.fontSize || 14,
-            fontFamilies: ['Inter 28pt Mudium']
+            fontFamilies: [normalFont]
         });
         const textParagraphStyle = new CK.ParagraphStyle({
             textStyle: textStyle,
@@ -820,6 +823,28 @@ export const drawConnection = (CK: CanvasKit, fromNode: Node, toNode: Node, conn
         canvas.drawParagraph(textParagraph, -textParagraph.getMaxWidth() / 2, -textParagraph.getHeight() / 2 - (conn.properties.labelPosition || 5));
         canvas.restore();
         
+    }
+
+    if (selectedConnectionId() === conn.id && !exportCanvas) {
+        const { start, end } = getConnectionPathData(fromNode, toNode, conn);
+        const zoom = nodusCanvas.camera.zoom();
+        const radius = 6 / zoom;
+        const fillPaint = getPaint(CK, `connection_endpoint_fill_${conn.id}`, paint => {
+            paint.setStyle(CK.PaintStyle.Fill);
+            paint.setAntiAlias(true);
+        });
+        const strokePaint = getPaint(CK, `connection_endpoint_stroke_${conn.id}`, paint => {
+            paint.setStyle(CK.PaintStyle.Stroke);
+            paint.setAntiAlias(true);
+            paint.setStrokeWidth(1.5 / zoom);
+        });
+
+        fillPaint.setColor(CK.parseColorString(appTheme().dots));
+        strokePaint.setColor(CK.parseColorString(appTheme().dotsBorder));
+        [start, end].forEach(point => {
+            canvas.drawCircle(point.x, point.y, radius, fillPaint);
+            canvas.drawCircle(point.x, point.y, radius, strokePaint);
+        });
     }
     
     const existingPathVisual = conn.path;
@@ -1054,9 +1079,9 @@ export const drawNodeText = (CK: CanvasKit, node: Node, fontMgr: FontMgr | null,
                     dashed: dashedUnder
                 });
 
-                pushRun("\u2009", normalStyle, false);   // spacer izquierdo
+                pushRun("\u2009\u2009", normalStyle, false);   // spacer izquierdo
                 pushRun(resolved,  codeStyle,  true);    // ← el código REAL
-                pushRun("\u2009", normalStyle, false);   // spacer derecho
+                pushRun("\u2009\u2009", normalStyle, false);   // spacer derecho
             } else {
                 const normalStyle = getTextStyle(CK, {
                     color: baseColor, fontSize,
@@ -1084,7 +1109,7 @@ export const drawNodeText = (CK: CanvasKit, node: Node, fontMgr: FontMgr | null,
     const totalHeight = built.reduce((sum, { p }) => sum + p.getHeight(), 0);
     const startY = node.y + (node.height - totalHeight) / 2;
 
-    const PAD_H  = 2;  
+    const PAD_H  = 4;  
     const PAD_V  = 1;
     const RADIUS = 3; 
 
@@ -1092,7 +1117,7 @@ export const drawNodeText = (CK: CanvasKit, node: Node, fontMgr: FontMgr | null,
     codeBgPaint.setStyle(CK.PaintStyle.Fill);
     codeBgPaint.setAntiAlias(true);
 
-    const userCodeBg = appTheme().consolePanel;
+    const userCodeBg = appTheme().overlay;
     codeBgPaint.setColor(CK.parseColorString(userCodeBg)); 
 
     const readRect = (r: any) => ({
@@ -1244,7 +1269,7 @@ export const drawExternalCursor = (x: number, y: number, color: string, name: st
     const textStyle = new CK.TextStyle({
         color: CK.WHITE,
         fontSize: 14 / scale,
-        fontFamilies: ['Inter 28pt Mudium']        
+        fontFamilies: [normalFont]        
     });
     const paragraphStyle = new CK.ParagraphStyle({
         textStyle: textStyle,

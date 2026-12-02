@@ -54,8 +54,10 @@ class WebSocketService {
 
     private setupEventListeners() {
         if (!this.socket) return;
+        const socket = this.socket;
 
-        this.socket.addEventListener('open', () => {
+        socket.addEventListener('open', () => {
+            if (this.socket !== socket) return;
             console.log(`[WS] Conectado con éxito`);
             this.isConnecting = false;
             this.reconnetAttemps = 0;
@@ -75,7 +77,8 @@ class WebSocketService {
             this.startHeartbeat();
         });
 
-        this.socket.addEventListener('message', (event) => {
+        socket.addEventListener('message', (event) => {
+            if (this.socket !== socket) return;
             try {
                 const data = JSON.parse(event.data);
                 if (data.tipo === 'pong') return;
@@ -91,7 +94,8 @@ class WebSocketService {
             }
         });
 
-        this.socket.addEventListener('close', (event) => {
+        socket.addEventListener('close', (event) => {
+            if (this.socket !== socket) return;
             this.stopHeartbeat();
             this.isConnecting = false;
             
@@ -116,7 +120,8 @@ class WebSocketService {
             this.handleReconnect(delay);
         });
 
-        this.socket.addEventListener('error', (error) => {
+        socket.addEventListener('error', (error) => {
+            if (this.socket !== socket) return;
             console.error("[WS] Error en el socket:", error);
             // No cerrar aquí, el evento 'close' manejará la reconexión
         });
@@ -214,6 +219,12 @@ class WebSocketService {
         this.isIntencionallyClosed = true;
         this.stopHeartbeat();
         this.offlineQueue = [];
+        this.reconnetAttemps = 0;
+
+        if (this.toastId > 0) {
+            removeToast(this.toastId);
+            this.toastId = -1;
+        }
         
         if (this.reconnectTimeoutId) {
             clearTimeout(this.reconnectTimeoutId);

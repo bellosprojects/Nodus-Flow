@@ -1,5 +1,5 @@
 // core/actions.ts
-import { startTransaction, commitTransaction, pushAction } from "./history";
+import { startTransaction, commitTransaction, pushAction, pushToStack } from "./history";
 
 import { 
     nodes, 
@@ -32,6 +32,8 @@ import {
 import { 
     connections, 
     setConnections,
+    selectedConnectionId,
+    setSelectedConnectionId,
     addConnection, 
     deleteConnection, 
     changeConnectionStyle, 
@@ -55,7 +57,7 @@ const getSelectedNodeContent = () => {
     const targetIds = new Set(targets.map(node => node.id));
     const selectedConnections = connections
         .filter(connection => targetIds.has(connection.from) && targetIds.has(connection.to))
-        .map(connection => ({...connection, properties: {...connection.properties}}));
+        .map(connection => ({...connection, path: undefined, properties: {...connection.properties}}));
 
     return {
         nodes: targets.map(node => ({...node, properties: {...node.properties}})),
@@ -868,16 +870,67 @@ export const actionCreateConnection = (fromId: string, toId: string): Connection
     return connInstance;
 };
 
-export const actionDeleteConnection = (id: string) => {
-    const connSnapshot = connections.find(c => c.id === id);
-    if (!connSnapshot) return;
+export const actionChangeConnectionEndpoints = (id: string, fromId: string, toId: string): boolean => {
+    const conn = connections.find(connection => connection.id === id);
+    if (!conn || fromId === toId) return false;
+    if (connections.some(connection =>
+        connection.id !== id &&
+        ((connection.from === fromId && connection.to === toId) ||
+            (connection.from === toId && connection.to === fromId))
+    )) return false;
 
-    deleteConnection(id, true);
+    const oldFrom = conn.from;
+    const oldTo = conn.to;
+    if (oldFrom === fromId && oldTo === toId) return true;
 
+    const applyEndpoints = (from: string, to: string) => {
+        const current = connections.find(connection => connection.id === id);
+        if (!current) return;
+
+        setConnections(connection => connection.id === id, "from", from);
+        setConnections(connection => connection.id === id, "to", to);
+        wsService.sendEvent({ tipo: "eliminar_conexion", id });
+        wsService.sendEvent({
+            tipo: "crear_conexion",
+            conexion: {
+                id,
+                style: current.tipo,
+                origenId: from,
+                destinoId: to,
+                properties: current.properties
+            }
+        });
+    };
+
+    applyEndpoints(fromId, toId);
     pushAction({
+        label: "Cambiar extremos de conexión",
+        undo: () => applyEndpoints(oldFrom, oldTo),
+        redo: () => applyEndpoints(fromId, toId)
+    });
+
+    return true;
+};
+
+export const actionDeleteConnection = (id: string) => {
+    const connection = connections.find(conn => conn.id === id);
+    if (!connection) return;
+
+    const wasSelected = selectedConnectionId() === id;
+    const connSnapshot: Connection = {
+        ...connection,
+        properties: { ...connection.properties },
+        path: undefined
+    };
+
+    pushToStack({
         label: `Eliminar conexión`,
         undo: () => {
-            setConnections(prev => [...prev, connSnapshot]);
+            setConnections(prev => [
+                ...prev.filter(conn => conn.id !== id),
+                connSnapshot
+            ]);
+            if (wasSelected) setSelectedConnectionId(id);
             wsService.sendEvent({
                 tipo: 'crear_conexion',
                 conexion: {
@@ -893,6 +946,8 @@ export const actionDeleteConnection = (id: string) => {
             deleteConnection(id, true);
         }
     });
+
+    deleteConnection(id, true);
 };
 
 export const actionChangeConnectionStyle = (id: string, newStyle: number) => {
@@ -929,7 +984,7 @@ export const actionConnectCompleteGraph = () => {
     pushAction({
         label: "Conectar grafo completo",
         undo: () => {
-            createdConns.forEach(conn => actionDeleteConnection(conn.id));
+            createdConns.forEach(conn => deleteConnection(conn.id, true));
         },
         redo: () => {
             createdConns.forEach(conn => {
@@ -990,11 +1045,19 @@ export const actionDeleteNodeProperty = (nodeId: string, propertyName: string) =
     });
 };
 
-export const actionSetConnectionProperty = (connId: string, propertyName: string, value: any) => {
+export function actionSetConnectionProperty(
+    connId: string,
+    propertyName: string,
+    value: any,
+    previousValue?: any
+) {
     const conn = connections.find(c => c.id === connId);
     if (!conn) return;
 
-    const prevValue = conn.properties ? conn.properties[propertyName] : undefined;
+    const prevValue = arguments.length >= 4
+        ? previousValue
+        : conn.properties?.[propertyName];
+    if (Object.is(prevValue, value)) return;
     addConnectionProperty(connId, propertyName, value);
 
     pushAction({
@@ -1008,7 +1071,7 @@ export const actionSetConnectionProperty = (connId: string, propertyName: string
         },
         redo: () => addConnectionProperty(connId, propertyName, value)
     });
-};
+}
 
 export const actionDeleteConnectionProperty = (connId: string, propertyName: string) => {
     const conn = connections.find(c => c.id === connId);

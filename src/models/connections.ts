@@ -63,8 +63,21 @@ export const createRemoteConnection = (id: string, origen: string, destino: stri
 }
 
 export const deleteConnection = (id: string, send = true) => {
+    const connection = connections.find(conn => conn.id === id);
+    if (!connection) return;
 
-    setConnections(connections.filter(conn => conn.id != id));
+    setConnections(current => current.filter(conn => conn.id !== id));
+    if (selectedConnectionId() === id) {
+        setSelectedConnectionId(null);
+    }
+
+    try {
+        if (connection.path && !connection.path.isDeleted()) {
+            connection.path.delete();
+        }
+    } catch (error) {
+        console.error(`No se pudo liberar el recurso gráfico de la conexión ${id}.`, error);
+    }
 
     if(send){
         wsService.sendEvent({
@@ -72,6 +85,21 @@ export const deleteConnection = (id: string, send = true) => {
             id: id
         });
     }
+}
+
+export const clearConnections = () => {
+    connections.forEach(connection => {
+        try {
+            if (connection.path && !connection.path.isDeleted()) {
+                connection.path.delete();
+            }
+        } catch (error) {
+            console.error(`No se pudo liberar el recurso gráfico de la conexión ${connection.id}.`, error);
+        }
+    });
+
+    setConnections([]);
+    setSelectedConnectionId(null);
 }
 
 export const changeConnectionStyle = (id: string, newStyle: number, send = true) => {

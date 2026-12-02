@@ -593,8 +593,10 @@ export const bulkToBack = () => {
 export const addNodeProperty = (id: string, propertyName: string, propertyValue: any, send = true) : boolean => {
 
     if (propertyName === "id" && typeof propertyValue === "string" && propertyValue.length > 0) {
-        if(!dynamicsManager.canAssignId(propertyValue, id)) {
-            showToast(`ID "${propertyValue}" ya esta en uso`, ToastType.ERROR);
+        const node = nodes.find(n => n.id === id);
+        const err = dynamicsManager.validateId(propertyValue, id, node?.title || "");
+        if (err) {
+            showToast(err, ToastType.ERROR);
             return false;
         }
     }

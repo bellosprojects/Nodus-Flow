@@ -127,6 +127,11 @@ function App() {
     const [currentView, setCurrentView] = createSignal<MainView>(startView);
     const [licenseController, setLicenseController] = createSignal<LicenseCommandController | null>(null);
 
+    const navigate = (view: MainView) => {
+        if (view === "lobby") setIsExternalOpen(false);
+        setCurrentView(view);
+    };
+
     createEffect(() => {
         if (isExternalOpen()) setCurrentView('editor');
     });
@@ -168,15 +173,15 @@ function App() {
         setFullscreen,
         onHome: () => {
             if (screen() !== "editor") throw new Error("Home is only available from the editor.");
-            setCurrentView("lobby");
+            navigate("lobby");
         },
         prepareForProjectNavigation: async () => {
             if (currentView() === 'editor') {
-                setCurrentView('lobby');
+                navigate("lobby");
                 await new Promise<void>(resolve => window.setTimeout(resolve, 0));
             }
         },
-        navigate: (view: MainView) => setCurrentView(view)
+        navigate
     };
 
     onMount(() => {
@@ -190,7 +195,7 @@ function App() {
         document.removeEventListener("contextmenu", handleContextMenu, true);
     });
 
-    const handleDeepLinks = (urls: string[]) => {
+    const handleDeepLinks = async (urls: string[]) => {
         console.log("[deeplink] URL received", urls);
 
         for (const value of urls) {
@@ -207,6 +212,10 @@ function App() {
 
             if (id) {
                 showToast(`Cargando sala: ${id}`);
+                if (currentView() === "editor") {
+                    navigate("lobby");
+                    await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+                }
                 updateRoomId(id);
                 setIsExternalOpen(true);
                 return;
@@ -250,7 +259,7 @@ function App() {
                 <LicenseGuard onController={setLicenseController}>
                     <NodusFlowApp
                         currentView={currentView}
-                        onNavigate={setCurrentView}
+                        onNavigate={navigate}
                     />
                 </LicenseGuard>
             </Show>

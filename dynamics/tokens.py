@@ -1,1 +1,0 @@
-Token = tuple[str, str | int | float | bool | None]

@@ -1,4 +1,11 @@
-import { createSignal, For, Match, Show, Switch, createMemo } from "solid-js";
+import { 
+    createSignal, 
+    For, 
+    Match, 
+    Show, 
+    Switch, 
+    createMemo 
+} from "solid-js";
 
 import { 
     activeNode, 
@@ -20,7 +27,12 @@ import { isEditPanelOpen } from "../Editor";
 import deleteIcon from "../../../assets/delete.svg";
 
 import styles from "../Editor.module.css";
-import { addConnectionProperty, selectedConnection, selectedConnectionId } from "../../../models/connections";
+
+import { 
+    addConnectionProperty, 
+    selectedConnection, 
+    selectedConnectionId 
+} from "../../../models/connections";
 
 import { 
     actionUpdateNodeColor, 
@@ -34,6 +46,14 @@ import {
     actionFinalizeNodeResize,
     actionFinalizeNodeMove
 } from "../../../core/actions";
+
+import { 
+    coerceForStorage, 
+    getPropSchema, 
+    PROPERTY_SCHEMA 
+} from "./propertiesSchema";
+
+import { PropertyInput } from "./PropertyInput";
 
 export const [propertiesView, setPropertiesView] = createSignal<"base" | "advanced">("base");
 
@@ -323,48 +343,31 @@ export const BaseProperties = (props: {node: Node}) => {
     );
 }
 
-const AdvancedPropertiesAdder = (props: {nodeId: string}) => {
+const AdvancedPropertiesAdder = (props: { nodeId: string }) => {
     const { nodeId } = props;
     const [newPropKey, setNewPropKey] = createSignal("");
-    const [newPropValue, setNewPropValue] = createSignal("");
+    const [newPropValue, setNewPropValue] = createSignal<any>("");
+
+    const currentSchema = () => getPropSchema(newPropKey());
 
     const addProperty = () => {
-        if (newPropKey().trim() === "") return;
-        actionSetNodeProperty(nodeId, newPropKey(), newPropValue() || "true");
+        const key = newPropKey().trim();
+        if (key === "") return;
+
+        const schema = currentSchema();
+        const value = coerceForStorage(newPropValue(), schema);
+
+        actionSetNodeProperty(nodeId, key, value);
+
         setNewPropKey("");
         setNewPropValue("");
     };
 
-    const suggestedProps = [
-        "underline",
-        "doubleBorder",
-        "dashedBorder", 
-        "borderWidth",
-        "id",
-        "dashedUnderline",
-        "disjointMembership",
-        "overlappingMembership",
-        "isSon",
-        "textAbove", 
-        "textBelow", 
-        "textLeft",
-        "textRight",
-        "fontSize", 
-        "textOffset", 
-        "widespread",
-        "textAboveColor", 
-        "textBelowColor", 
-        "textLeftColor",
-        "textRightColor",
-        "textAboveFontSize", 
-        "textBelowFontSize",
-        "textLeftFontSize",
-        "textRightFontSize",
-    ];
+    const suggestedProps = Object.keys(PROPERTY_SCHEMA);
 
     return (
-        <div class={styles.formAddProperty} style={{margin: "10px 0"}}>
-            <input 
+        <div class={styles.formAddProperty} style={{ margin: "10px 0" }}>
+            <input
                 type="text"
                 list="suggestedProps"
                 placeholder="Property Key"
@@ -372,59 +375,58 @@ const AdvancedPropertiesAdder = (props: {nodeId: string}) => {
                 onInput={(e) => setNewPropKey(e.currentTarget.value)}
                 class={styles.inputAddProperty}
                 autocomplete="off"
-                autocorrect="off"
-                autocapitalize="off"
                 spellcheck="false"
             />
             <datalist id="suggestedProps">
-                {suggestedProps.map((prop) => (
-                    <option value={prop} />
-                ))}
+                {suggestedProps.map((prop) => <option value={prop} />)}
             </datalist>
-            <input
-                type="text"
-                placeholder="Property Value"
+
+            <PropertyInput
+                schema={currentSchema()}
                 value={newPropValue()}
-                onInput={(e) => setNewPropValue(e.currentTarget.value)}
-                class={styles.inputAddProperty}
-                autocomplete="off"
-                autocorrect="off"
-                autocapitalize="off"
-                spellcheck="false"
+                onChange={(v) => setNewPropValue(v)}
             />
-            <span>
-                <button onClick={addProperty} style={{width: "100%", background: "rgba(255,255,255,0.1)", color: "white", border: "none", padding: "4px 0", "border-radius": "4px", cursor: "pointer"}}>Add Property</button>
-            </span>
+
+            <button
+                onClick={addProperty}
+                style={{
+                    width: "100%",
+                    background: "rgba(255,255,255,0.1)",
+                    color: "white",
+                    border: "none",
+                    padding: "4px 0",
+                    "border-radius": "4px",
+                    cursor: "pointer"
+                }}
+            >
+                Add Property
+            </button>
         </div>
     );
-}
+};
 
-export const AdvancedProperties = (props: {node: Node}) => {
+export const AdvancedProperties = (props: { node: Node }) => {
     const { node } = props;
 
-    // Variables para snapshot de propiedades
     let propertySnapshots: Map<string, any> = new Map();
 
     const handlePropertyFocus = (key: string) => {
-        propertySnapshots.set(key, node.properties[key] ?? "");
+        propertySnapshots.set(key, node.properties[key]);
     };
 
-    const handlePropertyChange = (key: string, e: Event) => {
-        const newValue = (e.target as HTMLInputElement).value;
-        addNodeProperty(node.id, key, newValue);
+    const handlePropertyChange = (key: string, value: any) => {
+        const schema = getPropSchema(key);
+        const coerced = coerceForStorage(value, schema);
+        addNodeProperty(node.id, key, coerced);
     };
 
-    const handlePropertyBlur = (key: string, e: Event) => {
-        const newValue = (e.target as HTMLInputElement).value;
+    const handlePropertyBlur = (key: string) => {
         const oldValue = propertySnapshots.get(key);
+        const newValue = node.properties[key];
         if (oldValue !== newValue) {
             actionSetNodeProperty(node.id, key, newValue);
         }
         propertySnapshots.delete(key);
-    };
-
-    const handleDeleteProperty = (key: string) => {
-        actionDeleteNodeProperty(node.id, key);
     };
 
     return (
@@ -432,61 +434,59 @@ export const AdvancedProperties = (props: {node: Node}) => {
             <AdvancedPropertiesAdder nodeId={node.id} />
 
             <For each={Object.keys(node.properties)}>
-                {(key) => (
-                    <section class="prop-section">
-                        <label>{key}</label>
-                        <div class={styles.advancedPropertyRow}>
-                            <input type="text"
-                                autocomplete="off" 
-                                autocorrect="off" 
-                                autocapitalize="off" 
-                                spellcheck="false" 
-                                value={node.properties[key] ?? ""}
-                                onFocus={() => handlePropertyFocus(key)}
-                                onInput={(e) => handlePropertyChange(key, e)}
-                                onBlur={(e) => handlePropertyBlur(key, e)}
-                                style={{width: "100%", background: "transparent", border: "none", color: "white", outline: "none"}}
-                            />
-                            <img src={deleteIcon} alt="Delete"
-                                class={styles.deletePropertyIcon}
-                                onClick={() => handleDeleteProperty(key)}
-                            />
-                        </div>
-                    </section>
-                )}
+                {(key) => {
+                    const schema = getPropSchema(key);
+                    return (
+                        <section class="prop-section">
+                            <label>{schema.label ?? key}</label>
+                            <div class={styles.advancedPropertyRow}>
+                                <PropertyInput
+                                    schema={schema}
+                                    value={node.properties[key]}
+                                    onChange={(v) => handlePropertyChange(key, v)}
+                                    onFocus={() => handlePropertyFocus(key)}
+                                    onBlur={() => handlePropertyBlur(key)}
+                                />
+                                <img
+                                    src={deleteIcon}
+                                    alt="Delete"
+                                    class={styles.deletePropertyIcon}
+                                    onClick={() => actionDeleteNodeProperty(node.id, key)}
+                                />
+                            </div>
+                        </section>
+                    );
+                }}
             </For>
         </>
     );
 };
 
-const ConnectionPropertiesAdder = (props: {connId: string}) => {
+const ConnectionPropertiesAdder = (props: { connId: string }) => {
     const { connId } = props;
     const [newPropKey, setNewPropKey] = createSignal("");
-    const [newPropValue, setNewPropValue] = createSignal("");
+    const [newPropValue, setNewPropValue] = createSignal<any>("");
+
+    const currentSchema = () => getPropSchema(newPropKey());
 
     const addProperty = () => {
-        if (newPropKey().trim() === "") return;
-        actionSetConnectionProperty(connId, newPropKey(), newPropValue() || "true");
+        const key = newPropKey().trim();
+        if (key === "") return;
+
+        const schema = currentSchema();
+        const value = coerceForStorage(newPropValue(), schema);
+
+        actionSetConnectionProperty(connId, key, value);
+
         setNewPropKey("");
         setNewPropValue("");
     };
 
-    const SuggestedProps = [
-        "label", 
-        "dashed",
-        "noFlow",
-        "fromPoint",
-        "toPoint",
-        "thickness",
-        "color",
-        "fontSize",
-        "labelPosition",
-        "labelColor",
-    ];
+    const suggestedProps = Object.keys(PROPERTY_SCHEMA);
 
     return (
-        <div class={styles.formAddProperty} style={{margin: "10px 0"}}>
-            <input 
+        <div class={styles.formAddProperty} style={{ margin: "10px 0" }}>
+            <input
                 type="text"
                 list="suggestedConnectionProps"
                 placeholder="Property Key"
@@ -499,91 +499,93 @@ const ConnectionPropertiesAdder = (props: {connId: string}) => {
                 spellcheck="false"
             />
             <datalist id="suggestedConnectionProps">
-                {SuggestedProps.map((prop) => (
-                    <option value={prop} />
-                ))}
+                {suggestedProps.map((prop) => <option value={prop} />)}
             </datalist>
 
-            <input
-                type="text"
-                placeholder="Property Value"
+            <PropertyInput
+                schema={currentSchema()}
                 value={newPropValue()}
-                onInput={(e) => setNewPropValue(e.currentTarget.value)}
-                class={styles.inputAddProperty}
-                autocomplete="off"
-                autocorrect="off"
-                autocapitalize="off"
-                spellcheck="false"
+                onChange={(v) => setNewPropValue(v)}
             />
-            <span>
-                <button onClick={addProperty} style={{width: "100%", background: "rgba(255,255,255,0.1)", color: "white", border: "none", padding: "4px 0", "border-radius": "4px", cursor: "pointer"}}>Add Property</button>
-            </span>
+
+            <button
+                onClick={addProperty}
+                style={{
+                    width: "100%",
+                    background: "rgba(255,255,255,0.1)",
+                    color: "white",
+                    border: "none",
+                    padding: "4px 0",
+                    "border-radius": "4px",
+                    cursor: "pointer"
+                }}
+            >
+                Add Property
+            </button>
         </div>
     );
-}
+};
 
 const ConnectionProperties = () => {
     const conn = createMemo(() => selectedConnection());
 
-    // Variables para snapshot de propiedades de conexión
     let propertySnapshots: Map<string, any> = new Map();
 
     const handlePropertyFocus = (key: string) => {
         if (!conn()) return;
-        propertySnapshots.set(key, conn()!.properties?.[key] ?? "");
+        propertySnapshots.set(key, conn()!.properties?.[key]);
     };
 
-    const handlePropertyChange = (key: string, e: Event) => {
+    const handlePropertyChange = (key: string, value: any) => {
         if (!conn()) return;
-        const newValue = (e.target as HTMLInputElement).value;
-        addConnectionProperty(conn()!.id, key, newValue);
+        const schema = getPropSchema(key);
+        const coerced = coerceForStorage(value, schema);
+        addConnectionProperty(conn()!.id, key, coerced, false);
     };
 
-    const handlePropertyBlur = (key: string, e: Event) => {
+    const handlePropertyBlur = (key: string) => {
         if (!conn()) return;
-        const newValue = (e.target as HTMLInputElement).value;
         const oldValue = propertySnapshots.get(key);
+        const newValue = conn()!.properties?.[key];
         if (oldValue !== newValue) {
-            actionSetConnectionProperty(conn()!.id, key, newValue);
+            actionSetConnectionProperty(conn()!.id, key, newValue, oldValue);
         }
         propertySnapshots.delete(key);
-    };
-
-    const handleDeleteProperty = (key: string) => {
-        if (!conn()) return;
-        actionDeleteConnectionProperty(conn()!.id, key);
     };
 
     if (!conn()) return null;
 
     return (
-        <div class={styles.formAddProperty} style={{margin: "10px 0"}}>
-            <ConnectionPropertiesAdder connId={conn()!.id} />
+        <div class={styles.propertiesScroll}>
+            <div class={styles.formAddProperty} style={{ margin: "10px 0" }}>
+                <ConnectionPropertiesAdder connId={conn()!.id} />
 
-            <For each={Object.keys(conn()!.properties ?? {})}>
-                {(key) => (
-                    <section class="prop-section">
-                        <label>{key}</label>
-                        <div class={styles.advancedPropertyRow}>
-                            <input type="text"
-                                autocomplete="off" 
-                                autocorrect="off" 
-                                autocapitalize="off" 
-                                spellcheck="false" 
-                                value={conn()!.properties[key] ?? ""}
-                                onFocus={() => handlePropertyFocus(key)}
-                                onInput={(e) => handlePropertyChange(key, e)}
-                                onBlur={(e) => handlePropertyBlur(key, e)}
-                                style={{width: "100%", background: "transparent", border: "none", color: "white", outline: "none"}}
-                            />
-                            <img src={deleteIcon} alt="Delete"
-                                class={styles.deletePropertyIcon}
-                                onClick={() => handleDeleteProperty(key)}
-                            />
-                        </div>
-                    </section>
-                )}
-            </For>
+                <For each={Object.keys(conn()!.properties ?? {})}>
+                    {(key) => {
+                        const schema = getPropSchema(key);
+                        return (
+                            <section class="prop-section">
+                                <label>{schema.label ?? key}</label>
+                                <div class={styles.advancedPropertyRow}>
+                                    <PropertyInput
+                                        schema={schema}
+                                        value={conn()!.properties?.[key]}
+                                        onChange={(v) => handlePropertyChange(key, v)}
+                                        onFocus={() => handlePropertyFocus(key)}
+                                        onBlur={() => handlePropertyBlur(key)}
+                                    />
+                                    <img
+                                        src={deleteIcon}
+                                        alt="Delete"
+                                        class={styles.deletePropertyIcon}
+                                        onClick={() => actionDeleteConnectionProperty(conn()!.id, key)}
+                                    />
+                                </div>
+                            </section>
+                        );
+                    }}
+                </For>
+            </div>
         </div>
     );
 };

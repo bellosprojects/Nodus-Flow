@@ -18,6 +18,15 @@ import { Path } from "canvaskit-wasm";
 import { nodusCanvas } from "./NodusCanvas";
 import { NodeToNode } from "../utils/path";
 
+let activeDataFlowRun = 0;
+
+export const cancelDataFlow = () => {
+    activeDataFlowRun++;
+    setIsRunningDataFlow(false);
+    setDataFlowResult("");
+    nodusCanvas.camera.cancelAnimation();
+};
+
 /**
  * Esta es la funcion que llama el editor para iniciar el flujo de datos
  */
@@ -45,6 +54,7 @@ export async function initDataFlow(){
         return;
     }
 
+    const runId = ++activeDataFlowRun;
     setSelectedNodesIds([]);
     showToast("Iniciando Flujo", ToastType.INFO);
     setIsRunningDataFlow(true);
@@ -81,6 +91,7 @@ export async function initDataFlow(){
 
     // Limpiar el estado de la consola
     await evalValueFromCommand("~RESET KEY~");
+    if (runId !== activeDataFlowRun) return;
     
     // Obtener los datos procesados
     const results : string[] = [];
@@ -90,17 +101,23 @@ export async function initDataFlow(){
         results.push(n_val);
     });
 
-    await simulateFlow(path, conexiones, results);
+    await simulateFlow(path, conexiones, results, runId);
+    if (runId !== activeDataFlowRun) return;
 
     setIsRunningDataFlow(false);
     showToast("Flujo Terminado", ToastType.INFO);
     setSelectedNodesIds([initNode.id]);
 }
 
-function animateProgress(durationMs: number, onFrame: (t: number) => void): Promise<void> {
+function animateProgress(durationMs: number, runId: number, onFrame: (t: number) => void): Promise<void> {
     return new Promise((resolve) => {
         const startTime = performance.now();
         function step(now: number) {
+            if (runId !== activeDataFlowRun) {
+                resolve();
+                return;
+            }
+
             const elapsed = now - startTime;
             const t = Math.min(1, elapsed / durationMs);
             onFrame(t);
@@ -162,20 +179,23 @@ const getConnFromNodes = (conns: Connection[], from: string, to: string): Connec
     return cnns[0];
 }
 
-async function simulateFlow(path: Node[], conns: Connection[], results: string[]) {
+async function simulateFlow(path: Node[], conns: Connection[], results: string[], runId: number) {
 
     console.log("Simulating flow for:", results);
 
-    if(path.length === 0) return;
+    if(path.length === 0 || runId !== activeDataFlowRun) return;
 
     const centerOfFirstNode = centerOfNode(path[0]);
     const required = nodusCanvas.camera.offsetToCenterPoint(centerOfFirstNode.x, centerOfFirstNode.y, 1.5);
     nodusCanvas.camera.animateTo(required.offsetX, required.offsetY, 1.5, 600);
     await esperar(600);
+    if (runId !== activeDataFlowRun) return;
     setDataFlowResult(results[0]);
     await esperar(400);
     
     for(let i = 0; i < path.length -1; i++){
+        if (runId !== activeDataFlowRun) return;
+
         const currentNode = path[i];
         const nextNode = path[i + 1];
         const conn = getConnFromNodes(conns, currentNode.id, nextNode.id);
@@ -186,38 +206,42 @@ async function simulateFlow(path: Node[], conns: Connection[], results: string[]
         if(conn){
 
             const pathConn = NodeToNode(nodusCanvas.getCK(), currentNode, nextNode, conn);
-            const startPointOfPath = getPointAtPath(pathConn, 0);
-            const endPointOfPAth = getPointAtPath(pathConn, 1);
+            try {
+                const startPointOfPath = getPointAtPath(pathConn, 0);
+                const endPointOfPAth = getPointAtPath(pathConn, 1);
+                if (!startPointOfPath || !endPointOfPAth) continue;
 
-            if(startPointOfPath && endPointOfPAth){
-
-                await animateProgress(250, (t) => {
+                await animateProgress(250, runId, (t) => {
                     const x = lerp(centerOfCurrentNode.x, startPointOfPath.x, t);
                     const y = lerp(centerOfCurrentNode.y, startPointOfPath.y, t);
                     nodusCanvas.camera.centerOnPoint(x,y);
                 });
+                if (runId !== activeDataFlowRun) return;
 
-                await animateProgress(800, (t) => {
+                await animateProgress(800, runId, (t) => {
                     const pt = getPointAtPath(pathConn, t);
                     if(pt) {
                         nodusCanvas.camera.centerOnPoint(pt.x, pt.y);
                     }
                 });
+                if (runId !== activeDataFlowRun) return;
 
-                await animateProgress(250, (t) => {
+                await animateProgress(250, runId, (t) => {
                     const x = lerp(endPointOfPAth.x, centerOfNextNode.x, t);
                     const y = lerp(endPointOfPAth.y, centerOfNextNode.y, t);
                     nodusCanvas.camera.centerOnPoint(x,y);
                 });
+                if (runId !== activeDataFlowRun) return;
 
                 setDataFlowResult(results[i + 1]);
                 await esperar(400);
+            } finally {
+                pathConn.delete();
             }
-
-            pathConn.delete();
         }
     }
 
+    if (runId !== activeDataFlowRun) return;
     setDataFlowResult("");
     nodusCanvas.camera.animateTo(required.offsetX, required.offsetY, 1.5, 800);
     await esperar(1500);

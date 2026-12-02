@@ -1,17 +1,17 @@
 // src/core/engine.ts
-let interFontData: ArrayBuffer | null = null;
-let jetbrainsFontata: ArrayBuffer | null = null;
+let normalFontData: ArrayBuffer | null = null;
+let monospaceFontFata: ArrayBuffer | null = null;
 
 export const getFontData = async () => {
-    if (!interFontData) {
+    if (!normalFontData) {
         const response = await fetch('/fonts/Inter-Regular.ttf');
-        interFontData = await response.arrayBuffer();
+        normalFontData = await response.arrayBuffer();
     }
 
-    if(!jetbrainsFontata) {
-        const response = await fetch('/fonts/jet_brains_mono_regular.ttf');
-        jetbrainsFontata = await response.arrayBuffer();
+    if(!monospaceFontFata) {
+        const response = await fetch('/fonts/pointfree.ttf');
+        monospaceFontFata = await response.arrayBuffer();
     }
 
-    return [interFontData, jetbrainsFontata];
+    return [normalFontData, monospaceFontFata];
 };

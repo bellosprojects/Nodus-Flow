@@ -32,6 +32,7 @@ import {
     RoomVisibility
 } from "../../../../services/rooms";
 import { showToast, ToastType } from "../../../../models/toast";
+import { appTheme, applyTheme, TEMAS } from "../../../../core/themes";
 
 // Tipos para propiedades de la sala
 interface RoomProperty {
@@ -301,6 +302,30 @@ export const ConfigPanel = () => {
                         </section>
 
                         <section class={styles.section}>
+                            <label class={styles.sectionLabel} for="color-palette">Color palette</label>
+                            <div class={styles.paletteChooser}>
+                                <span
+                                    class={styles.palettePreview}
+                                    style={{
+                                        "background-color": appTheme().background,
+                                        "border-color": appTheme().textAcent
+                                    }}
+                                    aria-hidden="true"
+                                />
+                                <select
+                                    id="color-palette"
+                                    class={styles.accessSelect}
+                                    value={appTheme().id}
+                                    onChange={(event) => applyTheme(Number(event.currentTarget.value))}
+                                >
+                                    <For each={TEMAS}>
+                                        {(theme) => <option value={theme.id}>{theme.nombre}</option>}
+                                    </For>
+                                </select>
+                            </div>
+                        </section>
+
+                        <section class={styles.section}>
                             <label class={styles.sectionLabel}>Room access</label>
                             <div class={styles.roomOwner}>Owner: <strong>{userData.currentRoomOwnerNickname || "Unknown"}</strong></div>
                             <div class={styles.roomOwner}>Your role: <strong>{userData.currentRoomRole || "Loading"}</strong></div>
@@ -502,7 +527,7 @@ export const ConfigPanel = () => {
                             <div class={styles.usersList}>
                                 {/* Current user */}
                                 <div class={styles.userItem}>
-                                    <div class={styles.userAvatar} style={{ "background-color": "#4a4a4a" }}>
+                                    <div class={styles.userAvatar} style={{ "background-color": appTheme().neutro }}>
                                         {getInitials(useUser().name() || "")}
                                     </div>
                                     <div class={styles.userInfo}>

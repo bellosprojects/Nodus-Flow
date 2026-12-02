@@ -8,6 +8,7 @@ export const createCameraStore = () => {
     const [offsetX, _setOffsetX] = createSignal(0);
     const [offsetY, _setOffsetY] = createSignal(0);
     const [zoom, _setZoom] = createSignal(1);
+    let animationVersion = 0;
 
     // --- INTERCEPTORES SEGUROS ---
     const setZoom = (value: number | ((prev: number) => number)) => {
@@ -114,6 +115,7 @@ export const createCameraStore = () => {
     }
 
     const animateTo = (targetOffsetX: number, targetOffsetY: number, targetZoom: number, duration: number = 420): Promise<void> => {
+        const currentAnimation = ++animationVersion;
         const startX = offsetX();
         const startY = offsetY(); 
         const startZoom = zoom();
@@ -121,6 +123,11 @@ export const createCameraStore = () => {
         
         return new Promise(resolve => {
             const animate = () => {
+                if (currentAnimation !== animationVersion) {
+                    resolve();
+                    return;
+                }
+
                 const now = Date.now();
                 const elapse = now - startTime;
                 const t = Math.min(1, elapse / duration);
@@ -142,6 +149,10 @@ export const createCameraStore = () => {
             requestAnimationFrame(animate);
         });
     }
+
+    const cancelAnimation = () => {
+        animationVersion++;
+    };
 
     const centerCameraNow = () => {
         // Caso de seguridad: Si no hay nodos, no podemos enfocar nada. Ponemos valores por defecto seguros.
@@ -212,6 +223,7 @@ export const createCameraStore = () => {
         isPointVisible,
         getDiagramCenter,
         animateTo,
+        cancelAnimation,
         offsetToCenterPoint,
         centerCameraNow,
         getWordlSize,

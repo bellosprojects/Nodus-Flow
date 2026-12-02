@@ -30,7 +30,57 @@ export interface Theme {
     success?: string;           // Exitos
 }
 
-const TEMAS : Theme[] = [
+interface CozyPalette {
+    background: string;
+    surface: string;
+    text: string;
+    accent: string;
+    muted: string;
+    light?: boolean;
+}
+
+const rgba = (hex: string, alpha: number) => {
+    const value = hex.slice(1);
+    const red = parseInt(value.slice(0, 2), 16);
+    const green = parseInt(value.slice(2, 4), 16);
+    const blue = parseInt(value.slice(4, 6), 16);
+    return `rgba(${red},${green},${blue},${alpha})`;
+};
+
+const makeCozyTheme = (id: number, nombre: string, palette: CozyPalette): Theme => {
+    const light = palette.light ?? false;
+    return {
+        id,
+        nombre,
+        text: palette.text,
+        textAcent: palette.accent,
+        minorText: palette.muted,
+        background: palette.background,
+        neutro: rgba(palette.surface, light ? 0.68 : 0.2),
+        border: rgba(palette.text, light ? 0.13 : 0.12),
+        shadow: rgba("#000000", light ? 0.12 : 0.4),
+        panel: rgba(palette.surface, light ? 0.88 : 0.58),
+        icons: palette.muted,
+        selectedIcons: palette.accent,
+        hoverIcons: palette.text,
+        scrollbar: rgba(palette.muted, 0.45),
+        scrollbarHover: rgba(palette.accent, 0.78),
+        selectionRect: rgba(palette.accent, 0.16),
+        selectionBorder: rgba(palette.accent, 0.7),
+        tempConnection: palette.accent,
+        resizeNet: palette.accent,
+        dots: palette.accent,
+        activeDots: palette.accent,
+        dotsBorder: palette.text,
+        consolePanel: rgba(palette.background, 0.97),
+        overlay: rgba(palette.background, 0.92),
+        warning: light ? "#8A651F" : "#E4C47A",
+        error: light ? "#A34F4B" : "#E89A95",
+        success: light ? "#47744E" : "#9CC89D"
+    };
+};
+
+export const TEMAS : Theme[] = [
     {
         id: 1,
         nombre: "Neon",
@@ -82,7 +132,67 @@ const TEMAS : Theme[] = [
         resizeNet: "#FCF",
         dotsBorder: "#221",
         activeDots: "#884"
-    }
+    },
+    makeCozyTheme(3, "Toasted Coffee", {
+        background: "#2C2723",
+        surface: "#4A3F36",
+        text: "#F2E6D8",
+        accent: "#D8A66A",
+        muted: "#B7A898"
+    }),
+    makeCozyTheme(4, "Sage Garden", {
+        background: "#222D28",
+        surface: "#39483F",
+        text: "#E5EADF",
+        accent: "#A9C6A0",
+        muted: "#A9B6AA"
+    }),
+    makeCozyTheme(5, "Lavender Hour", {
+        background: "#2C2733",
+        surface: "#453B4A",
+        text: "#EFE8F2",
+        accent: "#C6A6D8",
+        muted: "#B8AEBF"
+    }),
+    makeCozyTheme(6, "Evening Tide", {
+        background: "#1F2D35",
+        surface: "#354A53",
+        text: "#E4EEF0",
+        accent: "#8EC5D2",
+        muted: "#A4B8BC"
+    }),
+    makeCozyTheme(7, "Linen Morning", {
+        background: "#F2EEE5",
+        surface: "#FFF9EF",
+        text: "#453C34",
+        accent: "#8A5E3D",
+        muted: "#6D645B",
+        light: true
+    }),
+    makeCozyTheme(8, "Clay Hearth", {
+        background: "#F1E7E1",
+        surface: "#FFF6F0",
+        text: "#4C3B37",
+        accent: "#965246",
+        muted: "#6D5B55",
+        light: true
+    }),
+    makeCozyTheme(9, "Olive Grove", {
+        background: "#E8EEE4",
+        surface: "#F7FAF3",
+        text: "#374237",
+        accent: "#526D48",
+        muted: "#5D695D",
+        light: true
+    }),
+    makeCozyTheme(10, "Misty Blue", {
+        background: "#E8EEF2",
+        surface: "#F7FAFC",
+        text: "#34434C",
+        accent: "#466B80",
+        muted: "#5D6C74",
+        light: true
+    })
 ];
 
 const [appTheme, setAppTheme] = createSignal<Theme>(TEMAS[1]);
@@ -102,7 +212,7 @@ export function applyTheme(themeId: number) {
     root.style.setProperty('--color-background', theme.background);
     root.style.setProperty('--color-neutro', theme.neutro);
     root.style.setProperty('--color-border', theme.border);
-    root.style.setProperty('--color-texshadowt', theme.shadow);
+    root.style.setProperty('--color-shadow', theme.shadow);
     root.style.setProperty('--color-panel', theme.panel);
     root.style.setProperty('--color-icons', theme.icons);
     root.style.setProperty('--color-selectedIcons', theme.selectedIcons);

@@ -1,3 +1,12 @@
+select {
+  color-scheme: dark;
+}
+
+option {
+  background-color: var(--color-background);
+  color: var(--color-text);
+}
+
 /* ============================================
    PANTALLA DE CARGA (verificación de licencia)
    ============================================ */

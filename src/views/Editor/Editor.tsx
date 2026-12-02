@@ -38,10 +38,10 @@ import {
 // MODELOS (CONEXIONES)
 import { 
     connections, 
+    clearConnections,
     getConnection, 
     jumpToConnection, 
     selectedConnectionId, 
-    setConnections, 
     setSelectedConnectionId 
 } from "../../models/connections";
 
@@ -57,6 +57,7 @@ import {
 
 // UTILIDADES DE CALCULO
 import { lerp } from "../../utils/math";
+import { getConnectionPathData } from "../../utils/path";
 import { manageResizing } from "../../utils/resizing";
 import { obtenerColorTexto } from "../../utils/color";
 
@@ -94,11 +95,12 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 // PALETA DE COMANDOS
-import { COMMAND_PALETTE, setActiveIndex } from "./components/CommandPalette/CommandPalette";
+import { COMMAND_PALETTE, setActiveIndex, setSearchQuery } from "./components/CommandPalette/CommandPalette";
 
-import { deleteCurrentProjectProperty, userData } from "../../models/userStore";
+import { clearCurrentProjectData, userData } from "../../models/userStore";
 import { activeUsers, setActiveUsers, useUser } from "../../models/users";
-import { showToast } from "../../models/toast";
+import { setPings } from "../../models/ping";
+import { showToast, ToastType } from "../../models/toast";
 
 // MANEJO DE ACCIONES REGISTRADAS
 import { 
@@ -106,6 +108,8 @@ import {
     actionFinalizeMultipleNodesMove, 
     actionFinalizeMultipleNodesResize,
     actionCreateConnection,
+    actionChangeConnectionEndpoints,
+    actionDeleteConnectionProperty,
     actionSetConnectionProperty,
     actionChangeConnectionStyle,
     actionCreateNode,
@@ -121,11 +125,13 @@ import {
     cleanOldAutosaves
 } from "../../core/autosave";
 
-import { commitTransaction, startTransaction } from "../../core/history";
+import { clearHistory, commitTransaction, startTransaction } from "../../core/history";
 import { setIsAppLoading, setLoadingAppMessage } from "../components/Transition";
 import { nodusPluginManager } from "../../plugins/plugins";
 import { PluginPanel } from "./components/PluginPanel/PluginPanel";
 import { appTheme } from "../../core/themes";
+import { dynamicsManager } from "../../core/dynamics";
+import { cancelDataFlow } from "../../core/dataFlow";
 
 export const [isLayersPanelOpen, setIsLayersPanelOpen] = createSignal(false);
 export const [isEditPanelOpen, setIsEditPanelOpen] = createSignal(true);
@@ -316,6 +322,7 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
     let isConnecting = false;
     let isSelecting = false;
     let isCreating = false;
+    let connectionEndpointDrag: { connectionId: string; endpoint: "from" | "to" } | null = null;
 
     let lastMouseMoveDispatch = 0;
     
@@ -340,6 +347,12 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
 
         if(save){
             if(edit.value !== edit.initialTitle) {
+                const node = nodes.find(c => c.id === edit.id);
+                const ownId = node?.properties?.id;
+                if (ownId && dynamicsManager.titleReferences(edit.value, ownId)) {
+                    showToast(`El título no puede referenciar su propio id "${ownId}"`, ToastType.ERROR);
+                    return;
+                }
                 actionUpdateNodeTitle(
                     edit.id,
                     edit.initialTitle,
@@ -405,6 +418,80 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         return true;
     }
 
+    const getConnectionEndpointAt = (
+        connection: typeof connections[number],
+        x: number,
+        y: number
+    ): "from" | "to" | null => {
+        const fromNode = nodes.find(node => node.id === connection.from);
+        const toNode = nodes.find(node => node.id === connection.to);
+        if (!fromNode || !toNode) return null;
+
+        const { start, end } = getConnectionPathData(fromNode, toNode, connection);
+        const fromDistance = Math.hypot(start.x - x, start.y - y);
+        const toDistance = Math.hypot(end.x - x, end.y - y);
+        const tolerance = 12 / nodusCanvas.camera.zoom();
+
+        if (Math.min(fromDistance, toDistance) > tolerance) return null;
+        return fromDistance <= toDistance ? "from" : "to";
+    };
+
+    const getAnchorDirectionAt = (node: Node, x: number, y: number): ANCHOR_POINT | null => {
+        const nearest = anchorPoints
+            .map(point => ({
+                direction: point.direction,
+                distance: Math.hypot(
+                    node.x + node.width * point.x - x,
+                    node.y + node.height * point.y - y
+                )
+            }))
+            .reduce((closest, point) => point.distance < closest.distance ? point : closest);
+
+        return nearest.distance <= 10 / nodusCanvas.camera.zoom()
+            ? nearest.direction
+            : null;
+    };
+
+    const finishConnectionEndpointDrag = (clientX: number, clientY: number) => {
+        const drag = connectionEndpointDrag;
+        if (!drag) return;
+        connectionEndpointDrag = null;
+
+        const connection = connections.find(item => item.id === drag.connectionId);
+        const rect = nodusCanvas.canvasRef.getBoundingClientRect();
+        const { x, y } = nodusCanvas.camera.screenToWordl(clientX - rect.left, clientY - rect.top);
+        const zoom = nodusCanvas.camera.zoom();
+        const target = [...nodes].reverse().find(node =>
+            x >= node.x - 10 / zoom && x <= node.x + node.width + 10 / zoom &&
+            y >= node.y - 10 / zoom && y <= node.y + node.height + 10 / zoom
+        );
+
+        if (!connection || !target || target.lock) return;
+
+        const fromId = drag.endpoint === "from" ? target.id : connection.from;
+        const toId = drag.endpoint === "to" ? target.id : connection.to;
+        const oppositeNodeId = drag.endpoint === "from" ? connection.to : connection.from;
+        if (target.id === oppositeNodeId) return;
+
+        startTransaction("Cambiar extremo de conexión");
+        const changed = actionChangeConnectionEndpoints(connection.id, fromId, toId);
+        if (changed) {
+            const propertyName = drag.endpoint === "from" ? "fromPoint" : "toPoint";
+            const direction = getAnchorDirectionAt(target, x, y);
+
+            if (direction) {
+                actionSetConnectionProperty(connection.id, propertyName, direction);
+            } else {
+                actionDeleteConnectionProperty(connection.id, propertyName);
+            }
+        }
+        commitTransaction();
+    };
+
+    const handleConnectionEndpointMouseUp = (e: MouseEvent) => {
+        finishConnectionEndpointDrag(e.clientX, e.clientY);
+    };
+
     const handleNodeDoubleClick = (e: MouseEvent) => {
         if (isViewer()) return;
         if(mouseOption() === 'move' || isPressedEspace()) return;
@@ -466,20 +553,21 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
             return;
         }
 
+        connectionEndpointDrag = null;
         if (document.activeElement instanceof HTMLElement) {
             document.activeElement.blur();
         }
         setIsCommandPaletteOpen(false);
-        setSelectedConnectionId(null);
+        const {x, y} = nodusCanvas.camera.screenToWordl(e.offsetX, e.offsetY);
 
         if (mouseOption() === 'move' || isPressedEspace()){
+            setSelectedConnectionId(null);
             setDraggedNodeId("root");
             return;
         }
 
-        const {x, y} = nodusCanvas.camera.screenToWordl(e.offsetX, e.offsetY);
-
         if(mouseOption() === 'create'){
+            setSelectedConnectionId(null);
             isCreating = true;
             selectionRect = {x0: x, y0: y, x1: x, y1: y};
             setSelectedNodesIds([]);
@@ -487,7 +575,31 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
             return;
         }
 
-        // Primero verificamos si es un resize
+        if (mouseOption() === "select") {
+            const selectedConnection = getConnection(selectedConnectionId());
+            const candidates = selectedConnection
+                ? [selectedConnection, ...[...connections].reverse().filter(connection => connection.id !== selectedConnection.id)]
+                : [...connections].reverse();
+            const endpointHit = candidates
+                .map(connection => ({
+                    connection,
+                    endpoint: getConnectionEndpointAt(connection, x, y)
+                }))
+                .find(candidate => candidate.endpoint !== null);
+
+            if (endpointHit?.endpoint) {
+                setSelectedConnectionId(endpointHit.connection.id);
+                connectionEndpointDrag = {
+                    connectionId: endpointHit.connection.id,
+                    endpoint: endpointHit.endpoint
+                };
+                window.addEventListener("mouseup", handleConnectionEndpointMouseUp, { once: true });
+                setSelectedNodesIds([]);
+                setDraggedNodeId(null);
+                return;
+            }
+        }
+
         const resizingPointsize = 8 / nodusCanvas.camera.zoom();
         const resizingPoint = resizingDots().find(dot => 
             x <= dot.x + resizingPointsize && x >= dot.x - resizingPointsize &&
@@ -495,9 +607,9 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         );
 
         if(resizingPoint){
+            setSelectedConnectionId(null);
             setIsResizing(true);
             setReferencePoint({x: resizingPoint.x, y: resizingPoint.y});
-            // Guardar snapshot para el historial
             resizingNodesCopy = [...nodes].filter(node => selectedNodesIds().includes(node.id)).map(node => ({...node}));
             nodesMoveSnapshot = captureNodesSnapshot(selectedNodesIds());
             const bounds = resizingNodesCopy.reduce((current, node) => ({
@@ -528,6 +640,7 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         );
 
         if(mouseOption() == 'connect'){
+            setSelectedConnectionId(null);
             if(connectionHit && !connectionHit.lock){
                 isConnecting = true;
                 connectionSourceId = connectionHit.id;
@@ -565,6 +678,7 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         );
 
         if(hit){
+            setSelectedConnectionId(null);
             const isAlreadySelected = selectedNodesIds().includes(hit.id);
 
             if(ocupadoPor(hit.id) === undefined){
@@ -587,9 +701,11 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
             if (connHit) {
                 if (selectedConnectionId() != connHit.id) setSelectedConnectionId(connHit.id);
                 setSelectedNodesIds([]);
+
             }
 
             else {
+                setSelectedConnectionId(null);
                 isSelecting = true;
                 selectionRect = {x0: x, y0: y, x1: x, y1: y};
                 setSelectedNodesIds([]);
@@ -618,6 +734,8 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
             }
             return;
         }
+
+        if (connectionEndpointDrag) return;
 
         //Primero verificamos si es resizing
         if(isResizing()){
@@ -737,6 +855,12 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
             setDraggedNodeId(null);
             isSelecting = false;
             isCreating = false;
+            connectionEndpointDrag = null;
+            return;
+        }
+
+        if (connectionEndpointDrag) {
+            finishConnectionEndpointDrag(e.clientX, e.clientY);
             return;
         }
 
@@ -1073,6 +1197,8 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                 
                 // Dibujar conexiones solo entre nodos visibles
                 connections.forEach(conn => {
+                    if (connectionEndpointDrag?.connectionId === conn.id) return;
+
                     const fromNode = displayNodesById.get(conn.from);
                     const toNode = displayNodesById.get(conn.to);
                     
@@ -1093,7 +1219,20 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                         drawElasticLine(CK, fromNode, mousePos, startPoint);
                     }
                 }
-                
+
+                if (connectionEndpointDrag) {
+                    const connection = connections.find(item => item.id === connectionEndpointDrag?.connectionId);
+                    const fromNode = connection && displayNodesById.get(connection.from);
+                    const toNode = connection && displayNodesById.get(connection.to);
+                    if (connection && fromNode && toNode) {
+                        const { start, end } = getConnectionPathData(fromNode, toNode, connection);
+                        const fixedPoint = connectionEndpointDrag.endpoint === "from" ? end : start;
+                        const fixedNode = connectionEndpointDrag.endpoint === "from" ? toNode : fromNode;
+                        drawElasticLine(CK, fixedNode, mousePos, fixedPoint);
+                        drawConnectionPoint(CK, mousePos, appTheme().activeDots);
+                    }
+                }
+
                 // Dibujar nodos no bloqueados (visibles)
                 unlockedNodes.forEach(node => {
                     
@@ -1131,6 +1270,37 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
                 
                 if(connectionSourcePoint){
                     drawConnectionPoint(CK, { x: connectionSourcePoint.x, y: connectionSourcePoint.y }, appTheme().activeDots);
+                }
+
+                if (connectionEndpointDrag) {
+                    const connection = connections.find(item => item.id === connectionEndpointDrag?.connectionId);
+                    const oppositeNodeId = connectionEndpointDrag.endpoint === "from"
+                        ? connection?.to
+                        : connection?.from;
+                    const zoom = nodusCanvas.camera.zoom();
+                    const targetNode = [...displayNodes].reverse().find(node =>
+                        !node.lock &&
+                        node.id !== oppositeNodeId &&
+                        mousePos.x >= node.x - 10 / zoom &&
+                        mousePos.x <= node.x + node.width + 10 / zoom &&
+                        mousePos.y >= node.y - 10 / zoom &&
+                        mousePos.y <= node.y + node.height + 10 / zoom
+                    );
+
+                    if (targetNode) {
+                        anchorPoints.forEach(point => {
+                            const anchor = {
+                                x: targetNode.x + targetNode.width * point.x,
+                                y: targetNode.y + targetNode.height * point.y
+                            };
+                            const isHovered = Math.hypot(anchor.x - mousePos.x, anchor.y - mousePos.y) <= 10 / zoom;
+                            drawConnectionPoint(
+                                CK,
+                                anchor,
+                                isHovered ? appTheme().activeDots : appTheme().dots
+                            );
+                        });
+                    }
                 }
                 
                 setResizingDots([]);
@@ -1211,13 +1381,14 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
         }
 
         // 2. Intentar enfocar el diagrama si ya hay nodos cargados, de lo contrario se ejecutará el fallback seguro
-        setTimeout(() => {
+        const centerCameraTimeout = window.setTimeout(() => {
             // Le damos 50ms para que SolidJS pinte los primeros elementos en el árbol reactivo
             nodusCanvas.camera.centerCameraNow();
         }, 50);
 
         onCleanup(() => {
 
+            window.clearTimeout(centerCameraTimeout);
             nodusPluginManager.destroyAllInstances();
             
             removeEditorKeyboardEvents();
@@ -1234,14 +1405,51 @@ export const Editor = (props: { onNavigate: (v: 'lobby' | 'editor') => void}) =>
             stopAutosaveTimer();
 
             wsService.closeSocket();
+            cancelDataFlow();
+            clearHistory();
             setSelectedNodesIds([]);
             setDraggedNodeId(null);
+            setSelectedConnectionId(null);
             setNodes([]);
-            setConnections([]);
+            clearConnections();
+            setActiveUsers([]);
+            setPings([]);
+            dynamicsManager.clear();
             invalidateAllResources();
             invalidateParagraphCache();
-
-            deleteCurrentProjectProperty('backgroundColor', false);
+            setViewMouseHandlers({});
+            setFocusedPoint(null);
+            setResizingDots([]);
+            setSourceAnchorPoint(null);
+            setIsLayersPanelOpen(false);
+            setIsEditPanelOpen(true);
+            setIsCommandPaletteOpen(false);
+            setIsConfigPanelOpen(false);
+            setIsAutosavePAnelopen(false);
+            setIsPluginPanelOpen(false);
+            setIsRunningDataFlow(false);
+            setDataFlowResult("");
+            setIsPRessedEspace(false);
+            setIsResizing(false);
+            setReferencePoint(null);
+            setResizingBox(null);
+            setMouseOption("select");
+            setLayerView("nodes");
+            setMouseDisables(false);
+            setExportedMousePos({x: 0, y: 0});
+            setSnapPreview({nodeIds: [], offsetX: 0, offsetY: 0, guides: []});
+            setActiveIndex(0);
+            setSearchQuery("");
+            resizingNodesCopy = [];
+            nodesMoveSnapshot = [];
+            flowConecctions = 0;
+            selectionRect = {x0: 0, y0: 0, x1: 0, y1: 0};
+            mousePos = {x: 0, y: 0};
+            nodusCanvas.camera.setZoom(1);
+            nodusCanvas.camera.setOffsetX(0);
+            nodusCanvas.camera.setOffsetY(0);
+            nodusCanvas.viewName = "lobby";
+            clearCurrentProjectData();
 
         });
     });

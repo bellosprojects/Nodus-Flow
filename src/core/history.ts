@@ -12,6 +12,7 @@ const [redoStack, setRedoStack] = createSignal<HistoryItem[]>([]);
 let isTransactionActive = false;
 let transactionLabel = "";
 let transactionActions: HistoryItem[] = [];
+let isUndoRedoInProgress = false;
 
 export const startTransaction = (label: string) => {
     isTransactionActive = true;
@@ -71,7 +72,14 @@ export const pushToStack = (action: HistoryItem) => {
     setRedoStack([]);
 }
 
-let isUndoRedoInProgress = false;
+export const clearHistory = () => {
+    setUndoStack([]);
+    setRedoStack([]);
+    isTransactionActive = false;
+    transactionLabel = "";
+    transactionActions = [];
+    isUndoRedoInProgress = false;
+}
 
 export const performUndo = () => {
     if (isUndoRedoInProgress) return;

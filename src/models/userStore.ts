@@ -60,6 +60,16 @@ export const updateCurrentRoomRole = (role: "owner" | "editor" | "viewer" | null
     setUserData("currentRoomRole", role);
 };
 
+export const clearCurrentProjectData = () => {
+    setUserData("currentProjectName", "");
+    setUserData("oldProjectName", "");
+    setUserData("currentProjectProperties", {});
+    setUserData("currentRoomOwnerId", null);
+    setUserData("currentRoomOwnerNickname", null);
+    setUserData("currentRoomVisibility", "shared");
+    setUserData("currentRoomRole", null);
+};
+
 export const addCurrentProjectProperty = (propertyName: string, propertyValue: any, send = true) => {
 
     const properties = {

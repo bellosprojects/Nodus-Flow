@@ -6,7 +6,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(0, 0, 0, 0.7);
+    background-color: var(--color-overlay);
     backdrop-filter: blur(8px);
     display: flex;
     align-items: center;
@@ -26,16 +26,16 @@
 }
 
 .panel {
-    background: rgba(20, 20, 30, 0.95);
+    background: var(--color-panel);
     backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--color-border);
     border-radius: 20px;
     width: 90%;
     max-width: 550px;
     max-height: 85vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 20px 40px var(--color-shadow);
     animation: slideUp 0.3s ease-out;
 }
 
@@ -55,19 +55,20 @@
     justify-content: space-between;
     align-items: center;
     padding: 18px 24px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid var(--color-border);
 }
 
 .title {
     margin: 0;
     font-size: 20px;
     font-weight: 600;
-    color: white;
+    color: var(--color-text);
+    color-scheme: dark;
     letter-spacing: -0.3px;
 }
 
 .closeBtn {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--color-neutro);
     border: none;
     border-radius: 10px;
     width: 32px;
@@ -80,14 +81,14 @@
 }
 
 .closeBtn:hover {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--color-neutro);
     transform: scale(1.05);
 }
 
 .closeBtn img {
     width: 16px;
     height: 16px;
-    filter: invert() brightness(80%);
+    filter: invert(0.7);
 }
 
 .content {
@@ -108,12 +109,12 @@
 }
 
 .content::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--color-scrollbar);
     border-radius: 10px;
 }
 
 .content::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.3);
+    background: var(--color-scrollbarHover);
 }
 
 /* Sections */
@@ -128,29 +129,29 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 1px;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--color-minorText);
     margin-bottom: 4px;
 }
 
 /* Project Name */
 .projectNameInput {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: var(--color-neutro);
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     padding: 12px 16px;
-    color: white;
+    color: var(--color-text);
     font-size: 15px;
     transition: all 0.2s ease;
 }
 
 .projectNameInput:focus {
     outline: none;
-    border-color: rgba(100, 180, 250, 0.5);
-    background: rgba(255, 255, 255, 0.12);
+    border-color: var(--color-textAcent);
+    background: var(--color-neutro);
 }
 
 .projectNameInput::placeholder {
-    color: rgba(255, 255, 255, 0.3);
+    color: var(--color-minorText);
 }
 
 /* Statistics Grid */
@@ -161,7 +162,7 @@
 }
 
 .statItem {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--color-panel);
     border-radius: 14px;
     padding: 14px 8px;
     text-align: center;
@@ -169,7 +170,7 @@
 }
 
 .statItem:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--color-neutro);
     transform: translateY(-2px);
 }
 
@@ -177,7 +178,7 @@
     display: block;
     font-size: 28px;
     font-weight: 700;
-    color: white;
+    color: var(--color-text);
     line-height: 1.2;
     margin-bottom: 6px;
 }
@@ -186,14 +187,14 @@
     display: block;
     font-size: 11px;
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--color-minorText);
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
 
 /* Users List */
 .usersList {
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--color-panel);
     border-radius: 14px;
     padding: 8px;
     max-height: 200px;
@@ -214,7 +215,7 @@
 }
 
 .userItem:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--color-neutro);
 }
 
 .userAvatar {
@@ -226,7 +227,7 @@
     justify-content: center;
     font-size: 13px;
     font-weight: 600;
-    color: white;
+    color: var(--color-text);
     flex-shrink: 0;
 }
 
@@ -241,26 +242,26 @@
 .userName {
     font-size: 14px;
     font-weight: 500;
-    color: white;
+    color: var(--color-text);
 }
 
 .userBadge {
     font-size: 10px;
     padding: 2px 8px;
-    background: rgba(100, 180, 250, 0.2);
+    background: var(--color-neutro);
     border-radius: 20px;
-    color: #64b4fa;
+    color: var(--color-textAcent);
 }
 
 .userCoords {
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.4);
+    color: var(--color-minorText);
     font-family: monospace;
 }
 
 /* Properties List */
 .propertiesList {
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--color-panel);
     border-radius: 14px;
     padding: 8px;
     max-height: 200px;
@@ -281,15 +282,15 @@
 }
 
 .propertyRow:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--color-neutro);
 }
 
 .propertyKey {
-    background: rgba(0, 0, 0, 0.3);
+    background: var(--color-background);
     border: none;
     border-radius: 8px;
     padding: 8px 10px;
-    color: #64b4fa;
+    color: var(--color-textAcent);
     font-size: 12px;
     font-family: monospace;
     width: 100px;
@@ -303,23 +304,24 @@
 
 .propertyValue {
     flex: 1;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--color-neutro);
+    border: 1px solid var(--color-border);
     border-radius: 8px;
     padding: 8px 10px;
-    color: white;
+    color: var(--color-text);
     font-size: 13px;
     transition: all 0.2s ease;
 }
 
 .propertyValue:focus {
     outline: none;
-    border-color: rgba(100, 180, 250, 0.5);
-    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--color-textAcent);
+    background: var(--color-neutro);
 }
 
 .deletePropBtn {
-    background: rgba(255, 80, 80, 0.15);
+    background: var(--color-panel);
+    border: 1px solid var(--color-error);
     border: none;
     border-radius: 8px;
     width: 30px;
@@ -333,14 +335,14 @@
 }
 
 .deletePropBtn:hover {
-    background: rgba(255, 80, 80, 0.3);
+    background: var(--color-error);
     transform: scale(1.05);
 }
 
 .deletePropBtn img {
     width: 14px;
     height: 14px;
-    filter: invert() brightness(80%);
+    filter: invert(0.7);
 }
 
 /* Add Property Form */
@@ -353,11 +355,11 @@
 
 .addPropInput {
     flex: 1;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--color-neutro);
+    border: 1px solid var(--color-border);
     border-radius: 10px;
     padding: 10px 12px;
-    color: white;
+    color: var(--color-text);
     font-size: 13px;
     transition: all 0.2s ease;
     min-width: 100px;
@@ -365,20 +367,20 @@
 
 .addPropInput:focus {
     outline: none;
-    border-color: rgba(100, 180, 250, 0.5);
-    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--color-textAcent);
+    background: var(--color-neutro);
 }
 
 .addPropInput::placeholder {
-    color: rgba(255, 255, 255, 0.3);
+    color: var(--color-minorText);
 }
 
 .addPropBtn {
-    background: rgba(100, 180, 250, 0.2);
-    border: 1px solid rgba(100, 180, 250, 0.3);
+    background: var(--color-neutro);
+    border: 1px solid var(--color-border);
     border-radius: 10px;
     padding: 10px 20px;
-    color: #64b4fa;
+    color: var(--color-textAcent);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
@@ -387,7 +389,7 @@
 }
 
 .addPropBtn:hover {
-    background: rgba(100, 180, 250, 0.35);
+    background: var(--color-neutro);
     transform: translateY(-1px);
 }
 
@@ -395,25 +397,25 @@
 .emptyState {
     text-align: center;
     padding: 24px;
-    color: rgba(255, 255, 255, 0.3);
+    color: var(--color-minorText);
     font-size: 13px;
 }
 
 .roomOwner {
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--color-text);
     font-size: 13px;
 }
 
 .roomOwner strong {
-    color: #b7eeee;
+    color: var(--color-textAcent);
 }
 
 .roomOwner code {
-    color: #64b4fa;
+    color: var(--color-textAcent);
 }
 
 .accessLabel {
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--color-minorText);
     font-size: 12px;
 }
 
@@ -421,11 +423,12 @@
 .memberInput {
     width: 100%;
     box-sizing: border-box;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: var(--color-neutro);
+    border: 1px solid var(--color-border);
     border-radius: 9px;
     padding: 10px 12px;
-    color: white;
+    color: var(--color-text);
+    color-scheme: dark;
 }
 
 .accessSelect:disabled {
@@ -433,7 +436,27 @@
 }
 
 .accessSelect option {
-    color: #111;
+    color: var(--color-text);
+    background-color: var(--color-background);
+}
+
+.paletteChooser {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.palettePreview {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 auto;
+    border: 2px solid;
+    border-radius: 50%;
+}
+
+.paletteChooser .accessSelect {
+    flex: 1;
+    width: auto;
 }
 
 .addMemberForm {
@@ -443,11 +466,11 @@
 
 .roomActionButton,
 .removeMemberButton {
-    border: 1px solid rgba(0, 200, 200, 0.3);
+    border: 1px solid var(--color-border);
     border-radius: 8px;
     padding: 8px 12px;
-    color: #76dddd;
-    background: rgba(0, 200, 200, 0.08);
+    color: var(--color-textAcent);
+    background: var(--color-neutro);
     cursor: pointer;
     white-space: nowrap;
 }
@@ -465,8 +488,8 @@
     justify-content: space-between;
     gap: 12px;
     padding: 8px 4px;
-    color: rgba(255, 255, 255, 0.8);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    color: var(--color-text);
+    border-bottom: 1px solid var(--color-border);
 }
 
 .roomMemberName {
@@ -478,7 +501,7 @@
 
 .roomMemberName small,
 .roomOwnerBadge {
-    color: rgba(255, 255, 255, 0.48);
+    color: var(--color-minorText);
     font-size: 11px;
     text-transform: capitalize;
 }
@@ -486,14 +509,17 @@
 .memberRoleSelect {
     min-width: 90px;
     padding: 6px;
-    color: white;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--color-text);
+    background: var(--color-neutro);
+    border: 1px solid var(--color-border);
+    color-scheme: dark;
     border-radius: 7px;
+    color-scheme: dark;
 }
 
 .memberRoleSelect option {
-    color: #111;
+    color: var(--color-text);
+    background-color: var(--color-background);
 }
 
 .memberActions {
@@ -508,9 +534,9 @@
 }
 
 .removeMemberButton {
-    color: #ff9a9a;
-    border-color: rgba(255, 110, 110, 0.3);
-    background: rgba(255, 80, 80, 0.08);
+    color: var(--color-error);
+    border-color: var(--color-error);
+    background: var(--color-neutro);
 }
 
 .activityList {
@@ -519,7 +545,7 @@
     max-height: 240px;
     overflow-y: auto;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--color-panel);
 }
 
 .activityItem {
@@ -527,32 +553,32 @@
     justify-content: space-between;
     gap: 12px;
     padding: 9px 10px;
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--color-text);
     font-size: 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid var(--color-border);
 }
 
 .activityItem time {
     flex: 0 0 auto;
-    color: rgba(255, 255, 255, 0.4);
+    color: var(--color-minorText);
     font-size: 10px;
 }
 
 .activityItem small {
     margin-top: 3px;
-    color: rgba(255, 255, 255, 0.42);
+    color: var(--color-minorText);
     overflow-wrap: anywhere;
 }
 
 .activityEmpty {
     margin: 0;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--color-minorText);
     font-size: 12px;
 }
 
 .roomSettingsError {
     margin: 0;
-    color: #ff9a9a;
+    color: var(--color-error);
     font-size: 12px;
 }
 
